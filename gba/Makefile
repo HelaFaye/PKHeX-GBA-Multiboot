@@ -57,8 +57,8 @@ mgba: build/editor.mb
 # find whether any source is newer than the oracle
 ORACLE_STALE := $(shell [ -f build/oracle/Oracle.dll ] && find ../PKHeX.Core \( -name '*.cs' -o -name '*.csproj' \) -newer build/oracle/Oracle.dll -print -quit 2>/dev/null)
 build/oracle/Oracle.dll: test/oracle/Program.cs test/oracle/Oracle.csproj $(if $(ORACLE_STALE),FORCE)
-FORCE:
 	dotnet build test/oracle/Oracle.csproj -c Release -v q -o build/oracle
+FORCE:
 
 oracle: build/oracle/Oracle.dll
 
