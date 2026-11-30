@@ -76,7 +76,13 @@ the one before: the edits are lost, and the save is not.
   cartridge's game code. Only English names are shown. Other languages edit the
   same way, but names show as numbers (`#277`), and nicknames are not editable.
 - **Save chips:** the 128 KB flash parts these games carry (Sanyo, Macronix).
-  The flash code is gbagate's Save Tool's, which mGBA's Sanyo model tests.
+  Atmel's GBA parts are all 64 KB, which no Generation 3 Pokémon game uses, so
+  the editor has no Atmel path. The chip code is tested two ways:
+  - mGBA's Sanyo model;
+  - `test/test_flash.c`, a host model of both families. It covers command
+    sequences, banks, data polling, and slow chips. Its faults are an
+    unerased byte, a byte that will not program, a chip that stays busy, and
+    an erase that reaches the next sector.
 - **Tested:** Emerald, end to end (below).
 - **Untested:** the others, which have their own section sizes and party
   offset, built from PKHeX and pret's decompilations.

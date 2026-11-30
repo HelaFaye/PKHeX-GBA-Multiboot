@@ -1,23 +1,44 @@
 /* flash.c -- GBA cartridge flash, from code running in EWRAM (as code that
  * sends flash commands must). Adapted from gbagate's rom/savetool.c
  * (GPL-3.0), which is tested against mGBA's emulated chip; see there for
- * the chips and their IDs. */
+ * the chips and their IDs.
+ *
+ * Only 128 KB chips: every Generation 3 Pokemon game has one, and main.c
+ * refuses any other. Those are the Sanyo and Macronix parts, which take the
+ * same commands: a 4 KB sector erase, then a byte at a time, each polled
+ * until it reads back (DQ7 data polling). Atmel's GBA parts are all 64 KB, so
+ * their 128-byte page programming is not here.
+ *
+ * Every access goes through FL_RD / FL_WR, so test/test_flash.c can run this
+ * file on the host against a model of the chips, faults included. */
 #include "flash.h"
 
-#define SAVE        ((volatile uint8_t *)0x0E000000)
+#ifdef FLASH_HOST
+uint8_t fl_rd(uint32_t off);
+void fl_wr(uint32_t off, uint8_t v);
+extern volatile uint16_t fl_waitcnt, fl_ime;
+#define FL_RD(o)    fl_rd(o)
+#define FL_WR(o, v) fl_wr((o), (v))
+#define REG_WAITCNT fl_waitcnt
+#define REG_IME     fl_ime
+#else
+#define FL_RD(o)    (((volatile uint8_t *)0x0E000000)[o])
+#define FL_WR(o, v) (((volatile uint8_t *)0x0E000000)[o] = (v))
 #define REG_WAITCNT (*(volatile uint16_t *)0x04000204)
 #define REG_IME     (*(volatile uint16_t *)0x04000208)
+#endif
 
 static uint32_t s_id;
 
 static void cmd(uint8_t c) {
-    SAVE[0x5555] = 0xAA;
-    SAVE[0x2AAA] = 0x55;
-    SAVE[0x5555] = c;
+    FL_WR(0x5555, 0xAA);
+    FL_WR(0x2AAA, 0x55);
+    FL_WR(0x5555, c);
 }
-static void bank(uint32_t b) { cmd(0xB0); SAVE[0] = (uint8_t)b; }
-static int wait_for(volatile uint8_t *a, uint8_t want, uint32_t spins) {
-    while (spins--) if (*a == want) return 1;
+static void bank(uint32_t b) { cmd(0xB0); FL_WR(0, (uint8_t)b); }
+/* Poll until off reads want, or about spins reads. */
+static int wait_for(uint32_t off, uint8_t want, uint32_t spins) {
+    while (spins--) if (FL_RD(off) == want) return 1;
     return 0;
 }
 
@@ -25,7 +46,7 @@ uint32_t flash_chip_id(void) {
     REG_WAITCNT = 0x4317;          /* SRAM/flash: 8 wait states */
     cmd(0x90);
     for (volatile int i = 0; i < 2000; i++) {}
-    s_id = (uint32_t)SAVE[0] | (uint32_t)SAVE[1] << 8;
+    s_id = (uint32_t)FL_RD(0) | (uint32_t)FL_RD(1) << 8;
     cmd(0xF0);
     cmd(0xF0);
     for (volatile int i = 0; i < 2000; i++) {}
@@ -45,7 +66,7 @@ int flash_read(void *ctx, unsigned sector, uint8_t *buf) {
     if (sector >= 32) return -1;
     const uint32_t off = sector * 0x1000u;
     bank(off >> 16);
-    for (uint32_t k = 0; k < 0x1000; k++) buf[k] = SAVE[(off & 0xFFFF) + k];
+    for (uint32_t k = 0; k < 0x1000; k++) buf[k] = FL_RD((off & 0xFFFF) + k);
     bank(0);
     return 0;
 }
@@ -53,31 +74,22 @@ int flash_read(void *ctx, unsigned sector, uint8_t *buf) {
 int flash_write(void *ctx, unsigned sector, const uint8_t *src) {
     (void)ctx;
     if (sector >= 32) return -1;
-    const uint32_t off = sector * 0x1000u;
+    const uint32_t off = sector * 0x1000u, base = off & 0xFFFF;
     bank(off >> 16);
-    volatile uint8_t *dst = &SAVE[off & 0xFFFF];
     const uint16_t ime = REG_IME;
     REG_IME = 0;
-    int ok = 1;
-    if ((s_id & 0xFF) == 0x1F) {                       /* Atmel: 128-byte pages */
-        for (uint32_t p = 0; p < 0x1000 / 128 && ok; p++) {
-            cmd(0xA0);
-            for (uint32_t k = 0; k < 128; k++) dst[p * 128 + k] = src[p * 128 + k];
-            ok = wait_for(&dst[p * 128 + 127], src[p * 128 + 127], 400000);
-        }
-    } else {                                           /* erase the sector, then bytes */
-        cmd(0x80);
-        SAVE[0x5555] = 0xAA;
-        SAVE[0x2AAA] = 0x55;
-        *dst = 0x30;
-        ok = wait_for(dst, 0xFF, 2000000);
-        for (uint32_t k = 0; k < 0x1000 && ok; k++) {
-            if (src[k] == 0xFF) continue;
-            cmd(0xA0);
-            dst[k] = src[k];
-            ok = wait_for(&dst[k], src[k], 20000);
-        }
+    cmd(0x80);                                         /* erase the 4 KB sector */
+    FL_WR(0x5555, 0xAA);
+    FL_WR(0x2AAA, 0x55);
+    FL_WR(base, 0x30);
+    int ok = wait_for(base, 0xFF, 2000000);
+    for (uint32_t k = 0; k < 0x1000 && ok; k++) {
+        if (src[k] == 0xFF) continue;                  /* erased already */
+        cmd(0xA0);
+        FL_WR(base + k, src[k]);
+        ok = wait_for(base + k, src[k], 20000);
     }
+    if (!ok) cmd(0xF0);                                /* a chip left mid-command: back to reading */
     REG_IME = ime;
     bank(0);
     return ok ? 0 : -1;

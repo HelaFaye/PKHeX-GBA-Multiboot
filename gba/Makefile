@@ -31,8 +31,13 @@ build:
 build/test_core: test/test_core.c $(CORE) src/*.h | build
 	$(HOSTCC) -std=gnu11 -O1 -g -Wall -Wextra -fsanitize=address,undefined -o $@ test/test_core.c $(CORE)
 
-test: build/test_core
+build/test_flash: test/test_flash.c gba/flash.c gba/flash.h src/g3save.c src/mem.c src/*.h | build
+	$(HOSTCC) -std=gnu11 -O1 -g -Wall -Wextra -fsanitize=address,undefined -DFLASH_HOST -o $@ \
+	    test/test_flash.c gba/flash.c src/g3save.c src/mem.c
+
+test: build/test_core build/test_flash
 	./build/test_core $(if $(ROM),"$(ROM)" "$(SYM)")
+	./build/test_flash
 
 font:
 	python3 tools/mkfont.py tools/font.txt src/font_data.c
