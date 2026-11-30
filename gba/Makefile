@@ -47,7 +47,12 @@ mgba: build/editor.mb
 
 # PKHeX.Core as the test oracle: it reads the saves the mGBA test leaves and
 # says what they hold (test/oracle). Needs the .NET 10 SDK.
-build/oracle/Oracle.dll: test/oracle/Program.cs test/oracle/Oracle.csproj
+# rebuilt when PKHeX.Core changes too, not only the oracle's own files: some
+# of its paths have spaces, which make cannot take as prerequisites, so ask
+# find whether any source is newer than the oracle
+ORACLE_STALE := $(shell [ -f build/oracle/Oracle.dll ] && find ../PKHeX.Core \( -name '*.cs' -o -name '*.csproj' \) -newer build/oracle/Oracle.dll -print -quit 2>/dev/null)
+build/oracle/Oracle.dll: test/oracle/Program.cs test/oracle/Oracle.csproj $(if $(ORACLE_STALE),FORCE)
+FORCE:
 	dotnet build test/oracle/Oracle.csproj -c Release -v q -o build/oracle
 
 oracle: build/oracle/Oracle.dll

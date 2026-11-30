@@ -45,8 +45,11 @@ On a Pokémon:
 | Move 1–4 | ±1 / ±10, by move number. The PP is set to the move's base PP, and its PP Ups are cleared. Move 0 empties the slot. On leaving, the moves close up so no empty slot comes before a used one, as the games keep them. |
 | IV, EV | A picks the stat (HP, Atk, Def, Spe, SpA, SpD), and Left/Right/L/R change it. IVs are 0–31; EVs are 0–255, at most 510 in all. |
 
-Eggs are shown, not edited. On a Japanese cartridge, names are not edited
-either: those games use another character set.
+Anything can be edited, as in PKHeX: eggs, Japanese Pokémon's names, items
+the game would not give, moves known twice. The bottom line warns of each:
+- an egg's level and moves mean something else to the game;
+- the editor writes names in the Western character set;
+- the game would refuse the item, or the moves.
 
 A party Pokémon's level and six stats are worked out again after every edit,
 and its HP follows the new maximum as the game does it (`CalculateMonStats`). A
@@ -59,6 +62,10 @@ count. The editor writes the copy the game did not load last, with the count one
 higher. It then reads back every sector and checks the bytes, the checksums and
 the footers. The copy it started from is not touched, and neither are the Hall
 of Fame and the other extra sectors (28–31).
+
+If a write fails, the screen says so. The edits stay in the editor, and
+**Write to cartridge** tries again. The copy the game loads is still the one
+before.
 
 If the GBA loses power while writing, the game finds that copy broken and loads
 the one before: the edits are lost, and the save is not.
@@ -88,11 +95,13 @@ Not yet:
 ## Building and testing
 
 ```sh
-make test                       # the core on the host: 60 checks
+make test                       # the core on the host: 79 checks
 make test ROM=emerald.gba SYM=pokeemerald.sym
-                                # + the ROM's tables, against pret's symbols (75)
+                                # + the ROM's tables, against pret's symbols (99)
 make                            # build/editor.mb (arm-none-eabi-gcc, no devkitPro)
 make mgba ROM=emerald.gba GBAGATE=/path/to/gbagate
+make mgba-oracle ROM=emerald.gba GBAGATE=/path/to/gbagate
+                                # the same, with PKHeX.Core checking the saves (.NET 10)
                                 # the editor on a real Emerald save, in mGBA
 ```
 
@@ -120,7 +129,7 @@ tables, too.
 3. Key presses only:
    - on the lead: a nickname, ten levels, an item, two moves (one cleared, so
      the moves close up), IVs and EVs;
-   - on an egg the game gave: the same keys, which change nothing;
+   - on an egg the game gave: an item (eggs are editable, with a warning);
    - on a box Pokémon: a move;
    - then **Write to cartridge**.
 4. The script reads the flash with a reader of its own and checks every edit,

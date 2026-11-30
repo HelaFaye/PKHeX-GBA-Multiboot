@@ -51,12 +51,15 @@ uint32_t g3_section_size(int game, int id);
 /* The game's checksum of n bytes: 32-bit word sum, halves folded. */
 uint16_t g3_checksum(const uint8_t *p, uint32_t n);
 
+/* Which slot holds the newer save, by counters (0 or 1), as PKHeX decides. */
+int g3_newer_slot(uint32_t c0, uint32_t c1);
 /* Read both slots' footers and the newer whole slot's sections into
  * s->data, using tmp (4 KB) for each sector. s->game must be set. */
 int g3_load(g3_save_t *s, g3_read_fn rd, void *ctx, uint8_t *tmp);
 
 /* Write s->data to the other slot with the counter one higher, and read
- * every sector back. On success s describes the new slot. */
+ * every sector back. On success s describes the new slot. On failure s->data
+ * (the edits) and s's slot are as they were, so it can be tried again. */
 int g3_commit(g3_save_t *s, g3_read_fn rd, g3_write_fn wr, void *ctx, uint8_t *tmp);
 
 /* ---- what is in the sections -------------------------------------------- */

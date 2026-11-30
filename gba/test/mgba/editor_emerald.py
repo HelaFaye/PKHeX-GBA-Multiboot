@@ -21,8 +21,9 @@ pret's symbols in build/ref): build them there first.
   4. A fresh Emerald boots with that flash, CONTINUE: the game loads the
      edited save, and its party in RAM carries the edits.
 
-No save file is kept: the flash is mGBA's, in memory. Screenshots go to
-out-dir.
+The flash is mGBA's, in memory. The test writes it before and after, as
+before.sav and after.sav, into out-dir with its screenshots: diagnostic files
+for PKHeX (ORACLE) and for looking at, never kept in the repository.
 """
 import ctypes
 import json
@@ -41,7 +42,7 @@ MBOX = FREE + 0x800
 STATUS = 0x0203EF00                       # the editor's status block (editor.ld)
 SIZE = 0x20000
 SPECIES = [277, 280, 283, 286, 288, 290, 292, 294]   # internal: Treecko, Torchic, ... (any eight)
-# the sixth (party slot 6) is given as an egg, which the editor must not change
+# the sixth (party slot 6) is given as an egg, which the test edits too (its held item)
 
 GIVE = '''
 typedef void (*fn)(void);
@@ -267,6 +268,8 @@ def main(rom, mb_path, out):
     # eggs are editable now (anything is, as in PKHeX); the warning line says so
     warn = ''.join(chr(e.r16(0x0600F800 + (18 * 32 + x) * 2) & 0xFF) for x in range(30))
     check('... with the warning that edits may break it (%r)' % warn.strip(), 'egg' in warn.lower())
+    key(e, DOWN, 2)                              # its Item: an egg can be given one, as in PKHeX
+    key(e, RIGHT, 4)                             # item 4 (the Poke Ball)
     e.shot(os.path.join(out, '4b-egg.png'))
     key(e, B)                                    # back to the party
     key(e, B)                                    # the menu
@@ -320,9 +323,25 @@ def main(rom, mb_path, out):
     check('EVs: Atk 255, Def 255, then no more (510 in all)', p1['evs'] == [0, 255, 255, 0, 0, 0])
     check('stats higher for the levels and EVs', all(b > a for a, b in zip(p0['stats'][1:], p1['stats'][1:])))
     others = all(data1[0xF80 + 0x238 + 100 * k:0xF80 + 0x238 + 100 * (k + 1)] ==
-                 data0[0xF80 + 0x238 + 100 * k:0xF80 + 0x238 + 100 * (k + 1)] for k in range(1, 6))
-    check('the other five party records untouched, the egg among them (%s)' % mon(
-          data1[0xF80 + 0x238 + 500:0xF80 + 0x238 + 600])['species'], others)
+                 data0[0xF80 + 0x238 + 100 * k:0xF80 + 0x238 + 100 * (k + 1)] for k in range(1, 5))
+    check('party records 2 to 5 untouched', others)
+    egg0, egg1 = (mon(d[0xF80 + 0x238 + 500:0xF80 + 0x238 + 600]) for d in (data0, data1))
+    raw0, raw1 = (d[0xF80 + 0x238 + 500:0xF80 + 0x238 + 600] for d in (data0, data1))
+    check('the egg: item 4, still an egg, checksum good (%d -> %d)' % (egg0['item'], egg1['item']),
+          egg1['item'] == 4 and egg1['ok'] and egg1['species'] == egg0['species'] and raw1[19] & 4 == raw0[19] & 4)
+    check('... and nothing else of it changed', {k: v for k, v in egg1.items() if k != 'item'} ==
+          {k: v for k, v in egg0.items() if k != 'item'} and raw1[:8] == raw0[:8] and raw1[80:] == raw0[80:])
+    # Every byte of the 14 sections, outside the three records edited, as it was:
+    # the trainer, the bag, the dex, flags, the other Pokemon, box names...
+    edited = [(0xF80 + 0x238, 100), (0xF80 + 0x238 + 500, 100), (5 * 0xF80 + 4 + 80, 80)]
+    def outside(d):
+        b = bytearray(d)
+        for o, n in edited:
+            b[o:o + n] = bytes(n)
+        return bytes(b)
+    diff = [i for i, (x, y) in enumerate(zip(outside(data0), outside(data1))) if x != y]
+    check('every other byte of the save as it was (%d differ%s)' % (
+        len(diff), ', first at section %d + %#x' % (diff[0] // 0xF80, diff[0] % 0xF80) if diff else ''), not diff)
     b1 = mon(data1[5 * 0xF80 + 4 + 80:5 * 0xF80 + 4 + 160])
     check('box 1, second Pokemon: move 1 two on (%d -> %d)' % (box0[1]['moves'][0], b1['moves'][0]),
           b1['ok'] and b1['moves'][0] == box0[1]['moves'][0] + 2)
@@ -342,6 +361,8 @@ def main(rom, mb_path, out):
     check('Emerald\'s party in RAM: the edited lead, level %d, nickname, item, IVs, EVs' % lead['level'],
           lead['ok'] and lead['level'] == p1['level'] and lead['nick'] == p1['nick'] and lead['item'] == 13 and
           lead['ivs'] == p1['ivs'] and lead['evs'] == p1['evs'] and lead['moves'] == p1['moves'])
+    egg = mon(g.read(g.sym['gPlayerParty'] + 500, 100))
+    check('Emerald\'s party in RAM: the egg, holding item 4', egg['ok'] and egg['item'] == 4 and egg['species'] == egg1['species'])
     g.call_once(RECALC)
     g.run(5)
     game = mon(g.read(g.sym['gPlayerParty'], 100))
@@ -363,9 +384,16 @@ def main(rom, mb_path, out):
                 lead['nickname'] == 'AD' and lead['level'] == p1['level'] and lead['item'] == 13 and
                 lead['moves'] == p1['moves'] and lead['ivs'] == p1['ivs'] and lead['evs'] == p1['evs'] and
                 lead['stats'] == [p1['stats'][1]] + p1['stats'][2:] and lead['checksum_ok'])
-            check('PKHeX: the other party members, the trainer, items and dex unchanged',
-                  a['party'][1:] == b['party'][1:] and a['trainer'] == b['trainer'] and
-                  a['pouches'] == b['pouches'] and (a['dex_seen'], a['dex_caught']) == (b['dex_seen'], b['dex_caught']))
+            check('PKHeX: party members 2 to 5 unchanged', a['party'][1:5] == b['party'][1:5])
+            ea, eb = a['party'][5], b['party'][5]
+            check('PKHeX: the egg holds item 4, and is otherwise as it was (legal: %s)' % ea['legal'],
+                  ea['item'] == 4 and ea['egg'] and {k: v for k, v in ea.items() if k not in ('item', 'legal')} ==
+                  {k: v for k, v in eb.items() if k not in ('item', 'legal')})
+            same = [k for k in ('trainer', 'pouches', 'dex_seen', 'dex_caught', 'box_names', 'box_wallpapers',
+                                'current_box', 'game') if a[k] == b[k]]
+            check('PKHeX: trainer, every pouch, the dex (seen and caught, species by species), box names, '
+                  'wallpapers, the current box: unchanged (%d of 8)' % len(same), len(same) == 8)
+            check('PKHeX: all %d box slots read, empty ones too' % len(a['boxes']), len(a['boxes']) == 420)
             moved = [x for x, y in zip(a['boxes'], b['boxes']) if x != y]
             check('PKHeX: in the boxes only the edited one changed (box %s slot %s: moves %s -> %s)' % (
                 moved[0]['box'] if moved else '-', moved[0]['slot'] if moved else '-',

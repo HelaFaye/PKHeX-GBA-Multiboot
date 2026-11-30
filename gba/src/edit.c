@@ -34,7 +34,12 @@ int edit_set_ev(mon_t *m, int stat, int v) {
     if (v < 0) v = 0;
     if (v > 255) v = 255;
     const int others = mon_ev_total(m) - mon_ev(m, stat);
-    if (others + v > EV_TOTAL_MAX) v = EV_TOTAL_MAX - others;
+    /* never raised past 510 in all; but a record already past it (others over
+     * 510) can still be lowered, and is never pushed below 0 */
+    if (others + v > EV_TOTAL_MAX && v > mon_ev(m, stat)) {
+        const int room = EV_TOTAL_MAX - others;
+        v = room > mon_ev(m, stat) ? room : mon_ev(m, stat);
+    }
     mon_set_ev(m, stat, (uint8_t)v);
     return v;
 }

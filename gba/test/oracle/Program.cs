@@ -26,12 +26,11 @@ static object Mon(PK3 p) => new {
 };
 
 var party = s3.PartyData.Select(p => Mon((PK3)p)).ToArray();
+// every slot of every box, empty ones too, so a change anywhere shows
 var boxes = new List<object>();
 for (int b = 0; b < s3.BoxCount; b++)
-    for (int k = 0; k < s3.BoxSlotCount; k++) {
-        var p = (PK3)s3.GetBoxSlotAtIndex(b, k);
-        if (p.Species != 0) boxes.Add(new { box = b, slot = k, mon = Mon(p) });
-    }
+    for (int k = 0; k < s3.BoxSlotCount; k++)
+        boxes.Add(new { box = b, slot = k, mon = Mon((PK3)s3.GetBoxSlotAtIndex(b, k)) });
 var pouches = s3.Inventory.Pouches.Select(x => new {
     type = x.Type.ToString(), items = x.Items.Where(i => i.Index != 0).Select(i => new[] { i.Index, i.Count }).ToArray() }).ToArray();
 var json = new {
@@ -39,8 +38,11 @@ var json = new {
     trainer = new { name = s3.OT, gender = s3.Gender, tid = s3.TID16, sid = s3.SID16, money = s3.Money, coins = s3.Coin,
         hours = s3.PlayedHours, minutes = s3.PlayedMinutes, seconds = s3.PlayedSeconds },
     box_names = Enumerable.Range(0, s3.BoxCount).Select(s3.GetBoxName).ToArray(),
-    dex_seen = Enumerable.Range(1, s3.MaxSpeciesID).Count(i => s3.GetSeen((ushort)i)),
-    dex_caught = Enumerable.Range(1, s3.MaxSpeciesID).Count(i => s3.GetCaught((ushort)i)),
+    box_wallpapers = Enumerable.Range(0, s3.BoxCount).Select(s3.GetBoxWallpaper).ToArray(),
+    current_box = s3.CurrentBox,
+    // the species themselves, not counts: two dexes with equal counts can differ
+    dex_seen = Enumerable.Range(1, s3.MaxSpeciesID).Where(i => s3.GetSeen((ushort)i)).ToArray(),
+    dex_caught = Enumerable.Range(1, s3.MaxSpeciesID).Where(i => s3.GetCaught((ushort)i)).ToArray(),
     party, boxes, pouches,
 };
 Console.WriteLine(JsonSerializer.Serialize(json, new JsonSerializerOptions { WriteIndented = true }));

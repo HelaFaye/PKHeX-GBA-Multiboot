@@ -22,11 +22,13 @@ static int fails, checks;
 
 /* ---- a flash in memory ---------------------------------------------------- */
 static uint8_t flash[32 * G3_SECTOR];
-static int writes, fail_write_at = -1, corrupt_write_at = -1;
+static int writes, fail_write_at = -1, corrupt_write_at = -1, fail_read_slot = -1;
 
 static int rd(void *ctx, unsigned sector, uint8_t *buf) {
     (void)ctx;
     if (sector >= 32) return -1;
+    if (fail_read_slot == 2 && sector < 28) return -1;
+    if (fail_read_slot >= 0 && fail_read_slot < 2 && sector / G3_SECTIONS == (unsigned)fail_read_slot) return -1;
     memcpy(buf, flash + sector * G3_SECTOR, G3_SECTOR);
     return 0;
 }
@@ -84,6 +86,9 @@ static void test_slots(void) {
     make_slot(G3_GAME_E, 0, 0xFFFFFFFFu, 0, 1, NULL);
     make_slot(G3_GAME_E, 1, 0, 1, 2, NULL);
     CHECK("a counter that rolled over to 0 is the newer", g3_load(&s, rd, NULL, tmp) == G3_OK && s.slot == 1);
+    CHECK("counters as PKHeX compares them", g3_newer_slot(5, 6) == 1 && g3_newer_slot(6, 5) == 0 &&
+          g3_newer_slot(7, 7) == 0 && g3_newer_slot(0xFFFFFFFFu, 3) == 1 && g3_newer_slot(3, 0xFFFFFFFFu) == 0 &&
+          g3_newer_slot(0xFFFFFFFFu, 0xFFFFFFFEu) == 0 && g3_newer_slot(0xFFFFFFFEu, 0xFFFFFFFFu) == 1);
 
     make_slot(G3_GAME_E, 0, 5, 0, 1, expect);
     make_slot(G3_GAME_E, 1, 6, 1, 2, NULL);
@@ -135,9 +140,27 @@ static void test_slots(void) {
     corrupt_write_at = -1;
     CHECK("... and the save still loads, from the last good slot", g3_load(&t, rd, NULL, tmp) == G3_OK && t.counter == 42);
     writes = 0; fail_write_at = 3;
+    data[0x238 + G3_SECTOR_DATA] ^= 0x77;                          /* an edit not yet written */
+    memcpy(expect, data, G3_DATA_SIZE);
+    const int slot_before = s.slot;
+    const uint32_t counter_before = s.counter;
     CHECK("a failed write is reported", g3_commit(&s, rd, wr, NULL, tmp) == G3_ERR_IO);
     fail_write_at = -1;
+    CHECK("... the edits are kept, and s still names the slot it loaded",
+          !memcmp(data, expect, G3_DATA_SIZE) && s.slot == slot_before && s.counter == counter_before &&
+          !s.valid[slot_before ^ 1]);
     CHECK("... the save still loads", g3_load(&t, rd, NULL, tmp) == G3_OK && t.counter == 42);
+    writes = 0;
+    CHECK("... and the same edits written again succeed", g3_commit(&s, rd, wr, NULL, tmp) == G3_OK &&
+          g3_load(&t, rd, NULL, tmp) == G3_OK && !memcmp(other, expect, G3_DATA_SIZE) && t.counter == counter_before + 1);
+    /* a slot that cannot be read: the other loads */
+    fail_read_slot = 1;
+    CHECK("slot 1 unreadable: slot 0 loads", g3_load(&t, rd, NULL, tmp) == G3_OK && t.slot == 0 && !t.valid[1]);
+    fail_read_slot = 0;
+    CHECK("slot 0 unreadable: slot 1 loads", g3_load(&t, rd, NULL, tmp) == G3_OK && t.slot == 1 && !t.valid[0]);
+    fail_read_slot = 2;
+    CHECK("both unreadable: an I/O error, not 'no save'", g3_load(&t, rd, NULL, tmp) == G3_ERR_IO);
+    fail_read_slot = -1;
 
     /* FRLG and RS: their own sizes, their own party offset */
     make_slot(G3_GAME_FRLG, 0, 3, 0, 5, NULL);
@@ -388,6 +411,13 @@ static void test_edits(void) {
           mon_stat(&m, STAT_HP) == 115 && mon_stat(&m, STAT_SPA) == 93 && mon_stat(&m, STAT_SPE) == 81);
     CHECK("an IV past 31 is held at 31", edit_set_iv(&m, 0, 40) == 31 && edit_set_iv(&m, 0, -3) == 0);
     edit_set_iv(&m, 0, 31);
+    {
+        mon_t q = m;
+        for (int st = 0; st < 6; st++) mon_set_ev(&q, st, 200);       /* 1200: a record past 510 */
+        CHECK("a record already past 510: an EV can be lowered", edit_set_ev(&q, 0, 150) == 150);
+        CHECK("... not raised (held where it was), and never wrapped below 0",
+              edit_set_ev(&q, 1, 210) == 200 && mon_ev(&q, 1) == 200 && edit_set_ev(&q, 2, -5) == 0);
+    }
     CHECK("EVs: 252 + 252 + 6, then nothing more fits",
           edit_set_ev(&m, 1, 252) == 252 && edit_set_ev(&m, 3, 300) == 255 && edit_set_ev(&m, 3, 252) == 252 &&
           edit_set_ev(&m, 0, 10) == 6 && edit_set_ev(&m, 5, 1) == 0 && mon_ev_total(&m) == 510);

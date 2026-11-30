@@ -46,26 +46,31 @@ static int scan_slot(g3_save_t *s, int slot, g3_read_fn rd, void *ctx, uint8_t *
     return seen == (1u << G3_SECTIONS) - 1;
 }
 
+int g3_newer_slot(uint32_t c0, uint32_t c1) {
+    /* PKHeX's SAV3BlockDetection.CompareCounters, exactly: a counter at
+     * 0xFFFFFFFF is an erased one unless the other is one below it (a
+     * rollover no one will reach); otherwise the higher; equal, the first */
+    if (c0 == 0xFFFFFFFFu && c1 != 0xFFFFFFFEu) return 1;
+    if (c1 == 0xFFFFFFFFu && c0 != 0xFFFFFFFEu) return 0;
+    return c1 > c0 ? 1 : 0;
+}
+
 int g3_load(g3_save_t *s, g3_read_fn rd, void *ctx, uint8_t *tmp) {
     uint8_t rot[2] = {0, 0};
+    int unreadable = 0;
     for (int slot = 0; slot < 2; slot++) {
         s->counters[slot] = 0;
         const int r = scan_slot(s, slot, rd, ctx, tmp, &s->counters[slot], &rot[slot]);
-        if (r < 0) return r;
-        s->valid[slot] = r;
+        /* a slot that cannot be read is passed over like a broken one: the
+         * other may still be whole */
+        unreadable += r < 0;
+        s->valid[slot] = r > 0;
     }
-    if (!s->valid[0] && !s->valid[1]) return G3_ERR_NO_SAVE;
-    /* both whole: the higher counter, as the games choose (with PKHeX's
-     * reading of a counter that rolled over from 0xFFFFFFFF) */
+    if (!s->valid[0] && !s->valid[1]) return unreadable == 2 ? G3_ERR_IO : G3_ERR_NO_SAVE;
     int slot;
     if (!s->valid[1]) slot = 0;
     else if (!s->valid[0]) slot = 1;
-    else {
-        const uint32_t a = s->counters[0], b = s->counters[1];
-        if (a == 0xFFFFFFFFu && b == 0) slot = 1;
-        else if (b == 0xFFFFFFFFu && a == 0) slot = 0;
-        else slot = b > a ? 1 : 0;
-    }
+    else slot = g3_newer_slot(s->counters[0], s->counters[1]);
     s->slot = slot;
     s->counter = s->counters[slot];
     s->rot = rot[slot];
@@ -91,6 +96,10 @@ int g3_commit(g3_save_t *s, g3_read_fn rd, g3_write_fn wr, void *ctx, uint8_t *t
     const int slot = s->slot ^ 1;
     const uint32_t counter = s->counter + 1;
     const uint8_t rot = (uint8_t)((s->rot + 1) % G3_SECTIONS);   /* as the game moves it */
+    /* From the first write on, the other slot is not a save until it all reads
+     * back. On a failure s keeps its data (the edits) and its slot, so the
+     * caller can try again; the slot it loaded is untouched throughout. */
+    s->valid[slot] = 0;
     for (unsigned id = 0; id < G3_SECTIONS; id++) {
         build_sector(s, id, counter, tmp);
         if (wr(ctx, slot * G3_SECTIONS + (id + rot) % G3_SECTIONS, tmp)) return G3_ERR_IO;

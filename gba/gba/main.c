@@ -139,7 +139,9 @@ static void write_save(void) {
         put(1, 8, PAL_WARN, r == G3_ERR_VERIFY ? "It did not read back." : "The flash did not answer.");
         put(1, 10, PAL_TEXT, "The last save is still");
         put(1, 11, PAL_TEXT, "there: the game loads that.");
-        load_or_fail();                   /* whatever is on the flash now */
+        put(1, 13, PAL_TEXT, "Your edits are kept: write");
+        put(1, 14, PAL_TEXT, "again to try once more.");
+        /* g3_commit leaves the edits and the loaded slot as they were */
     }
     footer("A: back");
     while (!(wait_key() & (KEY_A | KEY_B))) {}
@@ -191,9 +193,9 @@ static void mon_screen(uint8_t *src, int party) {
     if (!mon_present(&m) || !m.checksum_ok) return;
     species_stats_t sp;
     const int have_stats = romdata_species_stats(&s_rd, mon_species(&m), &sp);
-    /* Eggs are shown, not edited: an egg's level and moves mean something
-     * else to the game. Japanese games use another character set, so their
-     * names are not edited either. */
+    /* Everything is editable, eggs and Japanese names included; the warning
+     * line says what the game would not expect (an egg's level and moves mean
+     * something else to it; Japanese names use another character set). */
     const int egg = mon_is_egg(&m);
     /* Anything may be edited, as in PKHeX: what the game would not allow is
      * said on the warning line, not refused. */
