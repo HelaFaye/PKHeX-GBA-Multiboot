@@ -1,0 +1,28 @@
+# The GBA save editor (gba/): its host tests, the multiboot build, and PKHeX
+# itself as the oracle. The mGBA test needs a ROM you own and gbagate's
+# harness, so it runs locally (make mgba-oracle), not here.
+name: gba editor
+
+on:
+  push:
+    paths: ['gba/**', 'PKHeX.Core/**', '.github/workflows/gba.yml']
+  pull_request:
+    paths: ['gba/**', 'PKHeX.Core/**', '.github/workflows/gba.yml']
+
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Tools
+        run: sudo apt-get update -q && sudo apt-get install -y -q gcc-arm-none-eabi dotnet-sdk-10.0
+      - name: Host tests (save format, records, edits, flash chips)
+        run: make -C gba test
+      - name: The multiboot image
+        run: make -C gba
+      - name: The PKHeX oracle builds
+        run: make -C gba oracle
+      - uses: actions/upload-artifact@v4
+        with:
+          name: editor.mb
+          path: gba/build/editor.mb
