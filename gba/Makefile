@@ -4,10 +4,10 @@
 #   make test ROM=x.gba SYM=x.sym    also against a ROM and pret's symbols
 #   make                             editor.mb (arm-none-eabi-gcc)
 #   make font                        src/font_data.c from tools/font.txt
-CORE := src/g3save.c src/mon.c src/g3text.c src/growth.c src/romdata.c src/edit.c src/fields.c src/mem.c
+CORE := src/g3save.c src/mon.c src/g3text.c src/growth.c src/romdata.c src/edit.c src/fields.c src/sav3.c src/mem.c
 HOSTCC ?= cc
 
-.PHONY: all test font clean mgba oracle mgba-oracle fields-oracle
+.PHONY: all test font clean mgba oracle mgba-oracle fields-oracle sav-oracle
 all: build/editor.mb
 
 CROSS ?= arm-none-eabi-
@@ -43,6 +43,17 @@ test: build/test_core build/test_flash build/test_fields
 	./build/test_core $(if $(ROM),"$(ROM)" "$(SYM)")
 	./build/test_flash
 	./build/test_fields
+
+build/test_sav: test/test_sav.c src/sav3.c src/fields.c src/g3save.c src/g3text.c src/mem.c src/*.h | build
+	$(HOSTCC) -std=gnu11 -O1 -g -Wall -Wextra -fsanitize=address,undefined -o $@ \
+	    test/test_sav.c src/sav3.c src/fields.c src/g3save.c src/g3text.c src/mem.c
+
+# The trainer and bag editors on a blank Emerald save PKHeX makes, the result
+# read back by PKHeX (no ROM needed)
+sav-oracle: build/test_sav build/oracle/Oracle.dll
+	dotnet build/oracle/Oracle.dll blank-e build/blank-e.sav
+	./build/test_sav build/blank-e.sav build/sav-out.sav
+	python3 -I test/test_sav.py build/sav-out.sav dotnet build/oracle/Oracle.dll
 
 # Every PK3 field the editor writes, read back by PKHeX itself (no ROM needed)
 fields-oracle: build/test_fields build/oracle/Oracle.dll

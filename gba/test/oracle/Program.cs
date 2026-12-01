@@ -3,9 +3,31 @@
 using System.Text.Json;
 using PKHeX.Core;
 
-if (args.Length != 2 || (args[0] != "dump" && args[0] != "pk3")) {
-    Console.Error.WriteLine("oracle dump <file.sav> | oracle pk3 <file.pk3>");
+if (args.Length < 2 || args.Length > 3 || (args[0] != "dump" && args[0] != "pk3" && args[0] != "blank-e")) {
+    Console.Error.WriteLine("oracle dump <file.sav> [E] | oracle pk3 <file.pk3> | oracle blank-e <out.sav>");
     return 2;
+}
+if (args[0] == "blank-e") {
+    // a new Emerald save as PKHeX makes one: the base the save editors' tests edit
+    // PKHeX's own blank save has no sector footers yet: lay slot 0 out as the
+    // game would (sections 0..13 in order, the signature, save count 1), open
+    // it as Emerald, and let PKHeX write it (with its checksums)
+    var raw = new byte[0x20000];
+    for (int k = 0; k < 14; k++) {
+        var sector = raw.AsSpan(k * 0x1000, 0x1000);
+        System.Buffers.Binary.BinaryPrimitives.WriteUInt16LittleEndian(sector[0xFF4..], (ushort)k);
+        System.Buffers.Binary.BinaryPrimitives.WriteUInt32LittleEndian(sector[0xFF8..], 0x08012025);
+        System.Buffers.Binary.BinaryPrimitives.WriteUInt32LittleEndian(sector[0xFFC..], 1);
+    }
+    raw[6] = raw[7] = 0xFF;   // the name's tail: PKHeX reads zeros there as a Japanese save
+    var blank = new SAV3E(raw);
+    blank.OT = "BLANK";
+    blank.Gender = 1;
+    blank.TID16 = 12345;
+    blank.SID16 = 54321;
+    blank.Money = 3000;
+    File.WriteAllBytes(args[1], blank.Write().ToArray());
+    return 0;
 }
 if (args[0] == "pk3") {
     // one record, encrypted as a save holds it (80 bytes, or 100 for the party)
@@ -15,7 +37,9 @@ if (args[0] == "pk3") {
     Console.WriteLine(JsonSerializer.Serialize(Mon(pk)));
     return 0;
 }
-var sav = SaveUtil.GetSaveFile(File.ReadAllBytes(args[1]));
+// "E" says it is Emerald: a nearly blank save gives PKHeX's detection nothing to go on
+var sav = args.Length == 3 && args[2] == "E" ? new SAV3E(File.ReadAllBytes(args[1]))
+                                             : SaveUtil.GetSaveFile(File.ReadAllBytes(args[1]));
 if (sav is not SAV3 s3) { Console.Error.WriteLine("not a Generation 3 save"); return 1; }
 
 static object Mon(PK3 p) => new {
@@ -59,6 +83,11 @@ var json = new {
     game = s3.Version.ToString(), checksums_ok = s3.ChecksumsValid,
     trainer = new { name = s3.OT, gender = s3.Gender, tid = s3.TID16, sid = s3.SID16, money = s3.Money, coins = s3.Coin,
         hours = s3.PlayedHours, minutes = s3.PlayedMinutes, seconds = s3.PlayedSeconds },
+    emerald = s3 is SAV3E e ? new {
+        bp = e.SmallBlock.BP, bp_earned = e.SmallBlock.BPEarned, berry_powder = e.SmallBlock.BerryPowder,
+        frames = (int)e.SmallBlock.PlayedFrames, registered_item = (int)e.LargeBlock.RegisteredItem,
+        button_mode = (int)e.SmallBlock.OptionsButtonMode, security_key = e.SmallBlock.SecurityKey,
+    } : null,
     box_names = Enumerable.Range(0, s3.BoxCount).Select(s3.GetBoxName).ToArray(),
     box_wallpapers = Enumerable.Range(0, s3.BoxCount).Select(s3.GetBoxWallpaper).ToArray(),
     current_box = s3.CurrentBox,
