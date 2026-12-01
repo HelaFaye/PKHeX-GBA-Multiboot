@@ -87,6 +87,9 @@ var json = new {
         bp = e.SmallBlock.BP, bp_earned = e.SmallBlock.BPEarned, berry_powder = e.SmallBlock.BerryPowder,
         frames = (int)e.SmallBlock.PlayedFrames, registered_item = (int)e.LargeBlock.RegisteredItem,
         button_mode = (int)e.SmallBlock.OptionsButtonMode, security_key = e.SmallBlock.SecurityKey,
+        flags_set = Enumerable.Range(0, e.LargeBlock.EventFlagCount).Where(e.LargeBlock.GetEventFlag).ToArray(),
+        vars_set = Enumerable.Range(0, e.LargeBlock.EventWorkCount).Where(i => e.LargeBlock.GetWork(i) != 0)
+            .Select(i => new[] { i, (int)e.LargeBlock.GetWork(i) }).ToArray(),
     } : null,
     box_names = Enumerable.Range(0, s3.BoxCount).Select(s3.GetBoxName).ToArray(),
     box_wallpapers = Enumerable.Range(0, s3.BoxCount).Select(s3.GetBoxWallpaper).ToArray(),

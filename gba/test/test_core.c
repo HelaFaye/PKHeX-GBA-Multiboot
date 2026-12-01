@@ -384,6 +384,19 @@ static void test_rom(const char *rom_path, const char *sym_path) {
         CHECK("LZ77 refuses a copy from before the start, and a size past cap",
               lz77_decode(bad, sizeof bad, tiles, 288) == -1 && lz77_decode(bad, sizeof bad, tiles, 16) == -1);
     }
+    {
+        /* where SpeciesToNationalPokedexNum's literal pool says the table is */
+        const uint32_t fn = sym(sym_path, "SpeciesToNationalPokedexNum") - 0x08000000;
+        uint32_t table = 0;
+        for (uint32_t k = 0; k < 0x24; k += 4) {
+            const uint32_t w = get32(rom + fn + k);
+            if (w >= 0x08000000 && w < 0x0A000000) { table = w - 0x08000000; break; }
+        }
+        CHECK("the National Dex table where SpeciesToNationalPokedexNum reads it", rd.national && rd.national == table);
+        CHECK("Treecko (277) is National 252, Bulbasaur 1, Deoxys (410) 386",
+              romdata_national(&rd, 277) == 252 && romdata_national(&rd, 1) == 1 && romdata_national(&rd, 410) == 386);
+        CHECK("... and back: National 252 is species 277", romdata_species_of_national(&rd, 252) == 277);
+    }
     CHECK("PP: Pound 35, Psycho Boost 5", romdata_move_pp(&rd, 1) == 35 && romdata_move_pp(&rd, 354) == 5);
     CHECK("species names where pret puts gSpeciesNames", rd.species_names == sym(sym_path, "gSpeciesNames") - 0x08000000);
     CHECK("move names at gMoveNames", rd.move_names == sym(sym_path, "gMoveNames") - 0x08000000);

@@ -96,3 +96,39 @@ void sav3_set_key(g3_save_t *s, uint32_t key) {
             sav3_item_set(s, &sav3e_pouches[p], i, it, counts[p][i]);
         }
 }
+
+static int bit_get(const uint8_t *b, int n) { return b[n >> 3] >> (n & 7) & 1; }
+static void bit_set(uint8_t *b, int n, int on) {
+    if (on) b[n >> 3] = (uint8_t)(b[n >> 3] | 1 << (n & 7));
+    else b[n >> 3] = (uint8_t)(b[n >> 3] & ~(1 << (n & 7)));
+}
+
+int sav3_dex_caught(g3_save_t *s, int n) { return n >= 1 && n <= DEX_MAX && bit_get(g3_sb2(s) + 0x28, n - 1); }
+int sav3_dex_seen(g3_save_t *s, int n) { return n >= 1 && n <= DEX_MAX && bit_get(g3_sb2(s) + 0x5C, n - 1); }
+void sav3_dex_set_caught(g3_save_t *s, int n, int on) {
+    if (n >= 1 && n <= DEX_MAX) bit_set(g3_sb2(s) + 0x28, n - 1, on);
+}
+void sav3_dex_set_seen(g3_save_t *s, int n, int on) {
+    if (n < 1 || n > DEX_MAX) return;
+    bit_set(g3_sb2(s) + 0x5C, n - 1, on);
+    if (s->game == G3_GAME_E) {               /* the two copies in SaveBlock1 */
+        bit_set(g3_sb1(s) + 0x988, n - 1, on);
+        bit_set(g3_sb1(s) + 0x3B24, n - 1, on);
+    }
+}
+
+uint8_t *sav3_box_wallpaper(g3_save_t *s, int box) {
+    return g3_storage(s) + 4 + G3_BOXES * G3_BOX_SLOTS * G3_MON_BOX + G3_BOXES * 9 + box;
+}
+
+int sav3_flag(g3_save_t *s, int n) { return n >= 0 && n < FLAGS_E && bit_get(g3_sb1(s) + 0x1270, n); }
+void sav3_set_flag(g3_save_t *s, int n, int on) { if (n >= 0 && n < FLAGS_E) bit_set(g3_sb1(s) + 0x1270, n, on); }
+uint16_t sav3_var(g3_save_t *s, int n) {
+    const uint8_t *p = g3_sb1(s) + 0x139C + 2 * n;
+    return n >= 0 && n < VARS_E ? (uint16_t)(p[0] | p[1] << 8) : 0;
+}
+void sav3_set_var(g3_save_t *s, int n, uint16_t v) {
+    if (n < 0 || n >= VARS_E) return;
+    uint8_t *p = g3_sb1(s) + 0x139C + 2 * n;
+    p[0] = (uint8_t)v; p[1] = (uint8_t)(v >> 8);
+}

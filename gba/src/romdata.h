@@ -27,6 +27,8 @@ typedef struct {
     /* icons: Pokemon (32x32, two frames, a palette index each) and items
      * (24x24, LZ77 tiles and palette); 0: not found */
     uint32_t mon_icons, mon_icon_pal_idx, mon_icon_pals, item_icons;
+    /* internal species -> National Dex number (u16, index species - 1); 0: not found */
+    uint32_t national;
 } romdata_t;
 
 #define RD_SPECIES_MAX  411       /* internal species 1..411 (412 is the egg) */
@@ -80,6 +82,11 @@ int romdata_item_icon(const romdata_t *rd, uint16_t item, uint8_t tiles[288], ui
 /* The GBA's LZ77 (type 0x10), as the BIOS decompresses it: the size it
  * holds, written to out (at most cap), or -1 if it is not LZ77 or too big. */
 int lz77_decode(const uint8_t *src, uint32_t src_max, uint8_t *out, uint32_t cap);
+/* National Dex numbers. The table is found by its run 1, 2, 3 ... 251, then
+ * 387 for species 252 (the placeholders) and 252 for 277 (Treecko). */
+uint16_t romdata_national(const romdata_t *rd, uint16_t species);
+/* The internal species of a National Dex number, or 0. */
+uint16_t romdata_species_of_national(const romdata_t *rd, uint16_t national);
 /* A move's base PP; 0 when the table is not found. */
 uint8_t romdata_move_pp(const romdata_t *rd, uint16_t move);
 #endif

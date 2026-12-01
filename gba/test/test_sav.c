@@ -68,6 +68,27 @@ int main(int argc, char **argv) {
           (987654u ^ 0x9E3779B9u));
     CHECK("the PC's counts are not keyed: stored as they are",
           (g3_sb1(&s)[sav3e_pouches[5].off + 2] | g3_sb1(&s)[sav3e_pouches[5].off + 3] << 8) == 999);
+    /* the Pokedex, box names and wallpapers, event flags and variables */
+    static const int caught[] = {1, 25, 151, 252, 386}, seen_only[] = {2, 200, 385};
+    for (unsigned k = 0; k < 5; k++) { sav3_dex_set_caught(&s, caught[k], 1); sav3_dex_set_seen(&s, caught[k], 1); }
+    for (unsigned k = 0; k < 3; k++) sav3_dex_set_seen(&s, seen_only[k], 1);
+    int mirrors = 1;
+    for (int n = 1; n <= DEX_MAX; n++) {
+        const int a = g3_sb2(&s)[0x5C + (n - 1) / 8] >> ((n - 1) % 8) & 1;
+        mirrors &= a == (g3_sb1(&s)[0x988 + (n - 1) / 8] >> ((n - 1) % 8) & 1) &&
+                   a == (g3_sb1(&s)[0x3B24 + (n - 1) / 8] >> ((n - 1) % 8) & 1);
+    }
+    CHECK("seen is set in all three places Emerald keeps it", mirrors);
+    const char *box = "FAVES";
+    uint8_t *bn = g3_box_name(&s, 3);
+    for (int k = 0; k < 9; k++) bn[k] = k < 5 ? g3_from_font((uint8_t)box[k]) : 0xFF;
+    *sav3_box_wallpaper(&s, 3) = 7;
+    *sav3_box_wallpaper(&s, 13) = 15;
+    static const int flags[] = {0x86, 0x867, 1000, 2399};
+    for (unsigned k = 0; k < 4; k++) sav3_set_flag(&s, flags[k], 1);
+    sav3_set_var(&s, 0, 0x1234);
+    sav3_set_var(&s, 200, 9);
+    sav3_set_var(&s, 255, 0xFFFF);
     CHECK("the edits written (g3_commit)", g3_commit(&s, rd, wr, NULL, tmp) == G3_OK);
     memset(data, 0, sizeof data);
     g3_save_t t = {.game = G3_GAME_E, .data = data};

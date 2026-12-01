@@ -41,6 +41,27 @@ typedef struct {
     uint16_t max_count;         /* the game's most a slot holds (PKHeX's) */
 } pouch_t;
 
+/* The Pokedex, by National Dex number (1..386): caught in SaveBlock2 + 0x28,
+ * seen in SaveBlock2 + 0x5C and, in Emerald, twice more in SaveBlock1 (0x988,
+ * 0x3B24): all three set together, as PKHeX does. */
+#define DEX_MAX 386
+int sav3_dex_caught(g3_save_t *s, int national);
+int sav3_dex_seen(g3_save_t *s, int national);
+void sav3_dex_set_caught(g3_save_t *s, int national, int on);
+void sav3_dex_set_seen(g3_save_t *s, int national, int on);
+
+/* Box wallpapers: one byte a box, after the 14 box names (9 bytes each). */
+uint8_t *sav3_box_wallpaper(g3_save_t *s, int box);
+
+/* Event flags (Emerald: 2400, SaveBlock1 + 0x1270) and variables (256 u16,
+ * from 0x4000, SaveBlock1 + 0x139C), as PKHeX's Event Flags editor. */
+#define FLAGS_E 2400
+#define VARS_E 256
+int sav3_flag(g3_save_t *s, int n);
+void sav3_set_flag(g3_save_t *s, int n, int on);
+uint16_t sav3_var(g3_save_t *s, int n);
+void sav3_set_var(g3_save_t *s, int n, uint16_t v);
+
 #define POUCHES 6
 extern const pouch_t sav3e_pouches[POUCHES];
 void sav3_item_get(g3_save_t *s, const pouch_t *p, int slot, uint16_t *item, uint16_t *count);

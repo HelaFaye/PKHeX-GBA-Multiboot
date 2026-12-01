@@ -40,8 +40,14 @@ static int lz_of(const uint8_t *rom, uint32_t size, uint32_t ptr, uint32_t want)
     return o && rom[o] == 0x10 && (rd32(rom + o) >> 8) == want;
 }
 
+static int national_at(const uint8_t *rom, uint32_t size, uint32_t o) {
+    if (o + 2 * 411 > size) return 0;
+    for (int k = 0; k < 251; k++) if (rd16(rom + o + 2 * k) != k + 1) return 0;
+    return rd16(rom + o + 2 * 251) == 387 && rd16(rom + o + 2 * 276) == 252;
+}
+
 static void find_icons(romdata_t *rd, const uint8_t *rom, uint32_t size) {
-    int need = 2;
+    int need = 3;
     for (uint32_t off = 0x200; off + 48 <= size && need; off += 4) {
         const uint8_t *p = rom + off;
         /* the Pokemon icon palette table: tags 0xDAC0..0xDAC5, 8 bytes apart */
@@ -53,6 +59,11 @@ static void find_icons(romdata_t *rd, const uint8_t *rom, uint32_t size) {
             for (int k = 0; k < ICON_SPECIES && ok; k++)
                 ok = rom[idx + k] < 6 && rom_off(rd32(rom + tab + 4 * k), size, 1024);
             if (ok) { rd->mon_icon_pals = off; rd->mon_icon_pal_idx = idx; rd->mon_icons = tab; need--; }
+        }
+        /* internal species -> National Dex: halfwords, so either half of a word */
+        if (!rd->national && ((rd16(p) == 1 && rd16(p + 2) == 2) || (rd16(p + 2) == 1 && rd16(p + 4) == 2))) {
+            const uint32_t o = rd16(p) == 1 ? off : off + 2;
+            if (national_at(rom, size, o)) { rd->national = o; need--; }
         }
         /* the item icon table: 20 pairs in a row of {LZ77 288 bytes, LZ77 32} */
         if (!rd->item_icons && lz_of(rom, size, rd32(p), 288) && lz_of(rom, size, rd32(p + 4), 32)) {
@@ -71,6 +82,7 @@ int romdata_find(romdata_t *rd, const uint8_t *rom, uint32_t size) {
     rd->species_names = rd->move_names = rd->items = rd->base_stats = rd->moves = 0;
     rd->items_max = 0;
     rd->mon_icons = rd->mon_icon_pal_idx = rd->mon_icon_pals = rd->item_icons = 0;
+    rd->national = 0;
     int found = 0;
     for (uint32_t off = 0x200; off + 64 <= size && found < 5; off += 4) {
         const uint8_t *p = rom + off;
@@ -226,4 +238,16 @@ const uint16_t *romdata_icon_palette_n(const romdata_t *rd, int k) {
     if (!rd->mon_icon_pals || k < 0 || k > 5) return 0;
     const uint32_t o = rom_off(rd32(rd->rom + rd->mon_icon_pals + 8u * (uint32_t)k), rd->size, 32);
     return o ? (const uint16_t *)(const void *)(rd->rom + o) : 0;
+}
+
+uint16_t romdata_national(const romdata_t *rd, uint16_t species) {
+    if (!rd->national || species == 0 || species > RD_SPECIES_MAX) return 0;
+    return rd16(rd->rom + rd->national + 2u * (species - 1u));
+}
+
+uint16_t romdata_species_of_national(const romdata_t *rd, uint16_t national) {
+    if (!rd->national || national == 0) return 0;
+    for (uint16_t s = 1; s <= RD_SPECIES_MAX; s++)
+        if (rd16(rd->rom + rd->national + 2u * (s - 1u)) == national) return s;
+    return 0;
 }

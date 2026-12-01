@@ -23,6 +23,14 @@ def main(path, oracle):
         'berry_powder': (e['berry_powder'], 55555), 'registered_item': (e['registered_item'], 259),
         'button_mode': (e['button_mode'], 1), 'security_key': (e['security_key'], 0x9E3779B9),
     }
+    want.update({
+        'dex_caught': (j['dex_caught'], [1, 25, 151, 252, 386]),
+        'dex_seen': (j['dex_seen'], [1, 2, 25, 151, 200, 252, 385, 386]),
+        'box 4 name': (j['box_names'][3], 'FAVES'),
+        'wallpapers 4, 14': ([j['box_wallpapers'][3], j['box_wallpapers'][13]], [7, 15]),
+        'flags': (e['flags_set'], [0x86, 1000, 0x867, 2399]),
+        'vars': (e['vars_set'], [[0, 0x1234], [200, 9], [255, 0xFFFF]]),
+    })
     pouches = {p['type']: p['items'] for p in j['pouches']}
     want_items = {'Items': [[13, 42], [17, 5]], 'KeyItems': [[259, 1]], 'Balls': [[4, 77]], 'TMHMs': [[289, 3]],
                   'Berries': [[133, 500]], 'PCItems': [[1, 999]]}
@@ -35,7 +43,7 @@ def main(path, oracle):
         if pouches.get(k) != exp:
             fails += 1
             print('  FAIL  pouch %-10s PKHeX reads %r, set %r' % (k, pouches.get(k), exp))
-    print('test_sav.py: %d trainer values and %d pouches read by PKHeX, %s' % (
+    print('test_sav.py: %d trainer, dex, box and event values and %d pouches read by PKHeX, %s' % (
         len(want), len(want_items), 'all as set' if not fails else '%d FAILED' % fails))
     return 1 if fails else 0
 
