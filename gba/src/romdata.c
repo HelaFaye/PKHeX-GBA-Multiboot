@@ -24,11 +24,53 @@ static int zero(const uint8_t *p, unsigned n) {
     return 1;
 }
 
+#define ICON_SPECIES 440
+static uint32_t rd32(const uint8_t *p) { return p[0] | p[1] << 8 | p[2] << 16 | (uint32_t)p[3] << 24; }
+static uint16_t rd16(const uint8_t *p) { return (uint16_t)(p[0] | p[1] << 8); }
+
+/* a pointer into this ROM, at least n bytes from its end */
+static uint32_t rom_off(uint32_t ptr, uint32_t size, uint32_t n) {
+    if (ptr < 0x08000000u || ptr - 0x08000000u + n > size) return 0;
+    return ptr - 0x08000000u;
+}
+
+/* an LZ77 header saying this many bytes */
+static int lz_of(const uint8_t *rom, uint32_t size, uint32_t ptr, uint32_t want) {
+    const uint32_t o = rom_off(ptr, size, 4);
+    return o && rom[o] == 0x10 && (rd32(rom + o) >> 8) == want;
+}
+
+static void find_icons(romdata_t *rd, const uint8_t *rom, uint32_t size) {
+    int need = 2;
+    for (uint32_t off = 0x200; off + 48 <= size && need; off += 4) {
+        const uint8_t *p = rom + off;
+        /* the Pokemon icon palette table: tags 0xDAC0..0xDAC5, 8 bytes apart */
+        if (!rd->mon_icon_pals && rd16(p + 4) == 0xDAC0 && rd16(p + 12) == 0xDAC1 && rd16(p + 20) == 0xDAC2 &&
+            rd16(p + 28) == 0xDAC3 && rd16(p + 36) == 0xDAC4 && rd16(p + 44) == 0xDAC5 &&
+            off >= ICON_SPECIES * 5 && rom_off(rd32(p), size, 32)) {
+            const uint32_t idx = off - ICON_SPECIES, tab = idx - ICON_SPECIES * 4;
+            int ok = 1;
+            for (int k = 0; k < ICON_SPECIES && ok; k++)
+                ok = rom[idx + k] < 6 && rom_off(rd32(rom + tab + 4 * k), size, 1024);
+            if (ok) { rd->mon_icon_pals = off; rd->mon_icon_pal_idx = idx; rd->mon_icons = tab; need--; }
+        }
+        /* the item icon table: 20 pairs in a row of {LZ77 288 bytes, LZ77 32} */
+        if (!rd->item_icons && lz_of(rom, size, rd32(p), 288) && lz_of(rom, size, rd32(p + 4), 32)) {
+            int ok = 1;
+            for (int k = 1; k < 20 && ok; k++)
+                ok = off + 8 * k + 8 <= size && lz_of(rom, size, rd32(p + 8 * k), 288) &&
+                     lz_of(rom, size, rd32(p + 8 * k + 4), 32);
+            if (ok) { rd->item_icons = off; need--; }
+        }
+    }
+}
+
 int romdata_find(romdata_t *rd, const uint8_t *rom, uint32_t size) {
     rd->rom = rom;
     rd->size = size;
     rd->species_names = rd->move_names = rd->items = rd->base_stats = rd->moves = 0;
     rd->items_max = 0;
+    rd->mon_icons = rd->mon_icon_pal_idx = rd->mon_icon_pals = rd->item_icons = 0;
     int found = 0;
     for (uint32_t off = 0x200; off + 64 <= size && found < 5; off += 4) {
         const uint8_t *p = rom + off;
@@ -52,6 +94,7 @@ int romdata_find(romdata_t *rd, const uint8_t *rom, uint32_t size) {
             }
         }
     }
+    find_icons(rd, rom, size);
     if (rd->items) {
         for (uint32_t k = 1; k < 1000 && rd->items + k * 44 + 16 <= size; k++) {
             const uint8_t *e = rom + rd->items + k * 44 + 14;
@@ -122,4 +165,53 @@ uint16_t romdata_next_holdable(const romdata_t *rd, uint16_t cur, int delta) {
         do { v = (v + step + n) % n; } while (!romdata_item_holdable(rd, (uint16_t)v) && --tries);
     }
     return (uint16_t)v;
+}
+
+int lz77_decode(const uint8_t *src, uint32_t src_max, uint8_t *out, uint32_t cap) {
+    if (src_max < 4 || src[0] != 0x10) return -1;
+    const uint32_t n = rd32(src) >> 8;
+    if (n > cap) return -1;
+    uint32_t i = 4, o = 0;
+    while (o < n) {
+        if (i >= src_max) return -1;
+        const uint8_t flags = src[i++];
+        for (int b = 7; b >= 0 && o < n; b--) {
+            if (flags >> b & 1) {
+                if (i + 1 >= src_max) return -1;
+                const uint32_t len = (uint32_t)(src[i] >> 4) + 3, disp = ((uint32_t)(src[i] & 15) << 8 | src[i + 1]) + 1;
+                i += 2;
+                if (disp > o) return -1;
+                for (uint32_t k = 0; k < len && o < n; k++, o++) out[o] = out[o - disp];
+            } else {
+                if (i >= src_max) return -1;
+                out[o++] = src[i++];
+            }
+        }
+    }
+    return (int)n;
+}
+
+const uint8_t *romdata_mon_icon(const romdata_t *rd, uint16_t species) {
+    if (!rd->mon_icons || species >= ICON_SPECIES) return 0;
+    const uint32_t o = rom_off(rd32(rd->rom + rd->mon_icons + 4u * species), rd->size, 1024);
+    return o ? rd->rom + o : 0;
+}
+
+const uint16_t *romdata_mon_icon_palette(const romdata_t *rd, uint16_t species) {
+    if (!rd->mon_icon_pals || species >= ICON_SPECIES) return 0;
+    const uint8_t k = rd->rom[rd->mon_icon_pal_idx + species];
+    const uint32_t o = rom_off(rd32(rd->rom + rd->mon_icon_pals + 8u * k), rd->size, 32);
+    return o ? (const uint16_t *)(const void *)(rd->rom + o) : 0;
+}
+
+int romdata_item_icon(const romdata_t *rd, uint16_t item, uint8_t tiles[288], uint16_t pal[16]) {
+    if (!rd->item_icons || item > rd->items_max) return -1;
+    const uint8_t *e = rd->rom + rd->item_icons + 8u * item;
+    const uint32_t t = rom_off(rd32(e), rd->size, 4), p = rom_off(rd32(e + 4), rd->size, 4);
+    if (!t || !p) return -1;
+    uint8_t pb[32];
+    if (lz77_decode(rd->rom + t, rd->size - t, tiles, 288) != 288) return -1;
+    if (lz77_decode(rd->rom + p, rd->size - p, pb, 32) != 32) return -1;
+    for (int k = 0; k < 16; k++) pal[k] = (uint16_t)(pb[2 * k] | pb[2 * k + 1] << 8);
+    return 0;
 }

@@ -24,6 +24,9 @@ typedef struct {
     uint32_t size;
     uint32_t species_names, move_names, items, base_stats, moves;   /* offsets; 0: not found */
     uint16_t items_max;           /* this game's last item: 0 when the item table is not found */
+    /* icons: Pokemon (32x32, two frames, a palette index each) and items
+     * (24x24, LZ77 tiles and palette); 0: not found */
+    uint32_t mon_icons, mon_icon_pal_idx, mon_icon_pals, item_icons;
 } romdata_t;
 
 #define RD_SPECIES_MAX  411       /* internal species 1..411 (412 is the egg) */
@@ -57,6 +60,22 @@ int romdata_item_is_mail(uint16_t item);
 int romdata_item_holdable(const romdata_t *rd, uint16_t item);
 /* |delta| holdable items on from cur, wrapping through 0 (nothing). */
 uint16_t romdata_next_holdable(const romdata_t *rd, uint16_t cur, int delta);
+/* Icons, found by what is around them, not by address:
+ *   Pokemon   the icon palette table is six entries {palette, tag 0xDAC0+k};
+ *             just before it, one palette index a species (440 bytes), and
+ *             before that one icon pointer a species (440 words)
+ *   items     pairs {LZ77 tiles of 288 bytes, LZ77 palette of 32}, one an item
+ * The icon of a Pokemon: 1024 bytes (two 32x32 4bpp frames, 512 each),
+ * pointing into the ROM, or 0. */
+const uint8_t *romdata_mon_icon(const romdata_t *rd, uint16_t species);
+/* Its palette, 16 colours (BGR555), or 0. */
+const uint16_t *romdata_mon_icon_palette(const romdata_t *rd, uint16_t species);
+/* An item's icon: 24x24 4bpp tiles (288 bytes, 3x3 tiles) and 16 colours;
+ * 0 on success. */
+int romdata_item_icon(const romdata_t *rd, uint16_t item, uint8_t tiles[288], uint16_t pal[16]);
+/* The GBA's LZ77 (type 0x10), as the BIOS decompresses it: the size it
+ * holds, written to out (at most cap), or -1 if it is not LZ77 or too big. */
+int lz77_decode(const uint8_t *src, uint32_t src_max, uint8_t *out, uint32_t cap);
 /* A move's base PP; 0 when the table is not found. */
 uint8_t romdata_move_pp(const romdata_t *rd, uint16_t move);
 #endif

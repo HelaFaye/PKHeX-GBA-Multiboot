@@ -333,6 +333,7 @@ static void test_rom(const char *rom_path, const char *sym_path) {
     fclose(f);
     romdata_t rd;
     CHECK("all five tables found", romdata_find(&rd, rom, size) == 5);
+    /* (the icons are found by the same scan; checked below) */
     CHECK("battle moves at gBattleMoves", rd.moves == sym(sym_path, "gBattleMoves") - 0x08000000);
     CHECK("holdable: nothing, Master Ball, Potion, Cheri Berry, TM01",
           romdata_item_holdable(&rd, 0) && romdata_item_holdable(&rd, 1) && romdata_item_holdable(&rd, 13) &&
@@ -353,6 +354,35 @@ static void test_rom(const char *rom_path, const char *sym_path) {
         snprintf(msg, sizeof msg, "stepping round every item comes back to nothing, through %d holdable ones", count - 1);
         CHECK(msg, all && v == 0 && count > 200);
         CHECK("nothing -1 is the last holdable item: TM50", romdata_next_holdable(&rd, 0, -1) == 338);
+    }
+    CHECK("Pokemon icons where pret puts gMonIconTable, its palette indices and gMonIconPaletteTable",
+          rd.mon_icons == sym(sym_path, "gMonIconTable") - 0x08000000 &&
+          rd.mon_icon_pal_idx == sym(sym_path, "gMonIconPaletteIndices") - 0x08000000 &&
+          rd.mon_icon_pals == sym(sym_path, "gMonIconPaletteTable") - 0x08000000);
+    CHECK("item icons at gItemIconTable", rd.item_icons == sym(sym_path, "gItemIconTable") - 0x08000000);
+    {
+        int all = 1;
+        for (uint16_t sp = 0; sp < 440; sp++) all &= romdata_mon_icon(&rd, sp) && romdata_mon_icon_palette(&rd, sp);
+        CHECK("every species has an icon and a palette in the ROM; 440 and past have none",
+              all && !romdata_mon_icon(&rd, 440));
+        CHECK("species 0's icon entry is Bulbasaur's (pret's table)", romdata_mon_icon(&rd, 0) == romdata_mon_icon(&rd, 1));
+    }
+    {
+        const uint16_t *pal = romdata_mon_icon_palette(&rd, 277);
+        CHECK("Treecko's icon palette is one of gMonIconPalettes' three",
+              pal && (const uint8_t *)pal >= rom + sym(sym_path, "gMonIconPalettes") - 0x08000000 &&
+              (const uint8_t *)pal < rom + sym(sym_path, "gMonIconPalettes") - 0x08000000 + 0x60);
+        uint8_t tiles[288];
+        uint16_t ipal[16];
+        int all = 1, nonblank = 0;
+        for (uint16_t it = 0; it <= rd.items_max; it++) {
+            if (romdata_item_icon(&rd, it, tiles, ipal)) { all = 0; break; }
+            for (int k = 0; k < 288; k++) nonblank += tiles[k] != 0;
+        }
+        CHECK("every item icon decompresses (LZ77: 288 bytes of tiles, 16 colours)", all && nonblank > 1000);
+        const uint8_t bad[] = {0x10, 0x20, 0, 0, 0x80, 0x00, 0x05};   /* a copy from before the start */
+        CHECK("LZ77 refuses a copy from before the start, and a size past cap",
+              lz77_decode(bad, sizeof bad, tiles, 288) == -1 && lz77_decode(bad, sizeof bad, tiles, 16) == -1);
     }
     CHECK("PP: Pound 35, Psycho Boost 5", romdata_move_pp(&rd, 1) == 35 && romdata_move_pp(&rd, 354) == 5);
     CHECK("species names where pret puts gSpeciesNames", rd.species_names == sym(sym_path, "gSpeciesNames") - 0x08000000);
