@@ -139,7 +139,9 @@ def mon(raw):
     out = dict(pid=pid, species=struct.unpack('<H', g[:2])[0], item=struct.unpack('<H', g[2:4])[0],
                exp=struct.unpack('<I', g[4:8])[0], moves=list(struct.unpack('<4H', a[:8])), pp=list(a[8:12]),
                evs=list(e[:6]), ivs=[ivw >> (5 * k) & 31 for k in range(6)], nick=raw[8:18],
-               ok=struct.unpack('<H', raw[28:30])[0] == sum(struct.unpack('<24H', dec)) & 0xFFFF)
+               ok=struct.unpack('<H', raw[28:30])[0] == sum(struct.unpack('<24H', dec)) & 0xFFFF,
+               friendship=g[9], ball=struct.unpack('<H', m[2:4])[0] >> 11 & 15,
+               ribbons=struct.unpack('<I', m[8:12])[0])
     if len(raw) >= 100:
         out['level'] = raw[84]
         out['stats'] = list(struct.unpack('<7H', raw[86:100]))   # HP, max HP, Atk, Def, Spe, SpA, SpD
@@ -156,8 +158,12 @@ def enc(text):
 # ---- driving the editor ------------------------------------------------------
 
 def status(e):
-    magic, screen, writes, last, chip, tables = struct.unpack('<IIIiII', e.read(STATUS, 24))
-    return dict(magic=magic, screen=screen, writes=writes, last=last, chip=chip, tables=tables)
+    magic, screen, writes, last, chip, tables, field = struct.unpack('<IIIiIII', e.read(STATUS, 28))
+    return dict(magic=magic, screen=screen, writes=writes, last=last, chip=chip, tables=tables, field=field)
+
+
+# indices in src/fields.c's PK3 table
+F_FRIENDSHIP, F_BALL, F_CHAMPION = 7, 18, 61
 
 
 def key(e, k, n=1):
@@ -261,6 +267,19 @@ def main(rom, mb_path, out):
     key(e, A, 4)                                 # SpD
     key(e, R)                                    # nothing more fits
     e.shot(os.path.join(out, '4-edited.png'))
+    # All fields (SELECT): any field, raw, as PKHeX's tabs have them
+    key(e, SELECT)
+    check('All fields opens', status(e)['screen'] == 7)
+    key(e, DOWN, F_FRIENDSHIP)
+    check('... at Friendship (field %d)' % status(e)['field'], status(e)['field'] == F_FRIENDSHIP)
+    key(e, RIGHT, 5)                             # friendship + 5
+    key(e, DOWN, F_BALL - F_FRIENDSHIP)
+    key(e, RIGHT)                                # ball + 1
+    key(e, DOWN, F_CHAMPION - F_BALL)
+    check('... at the Champion ribbon (field %d)' % status(e)['field'], status(e)['field'] == F_CHAMPION)
+    key(e, RIGHT)                                # set it
+    e.shot(os.path.join(out, '4c-fields.png'))
+    key(e, B)                                    # back to the Pokemon
     key(e, B)                                    # back to the party
     key(e, DOWN, 5)                              # the egg, last in the party
     key(e, A)
@@ -321,6 +340,10 @@ def main(rom, mb_path, out):
           p1['moves'] == packed and p1['pp'][len([m for m in edited if m]):] == [0] * edited.count(0))
     check('IVs: HP 31, Atk 3 less', p1['ivs'][0] == 31 and p1['ivs'][1] == max(0, p0['ivs'][1] - 3))
     check('EVs: Atk 255, Def 255, then no more (510 in all)', p1['evs'] == [0, 255, 255, 0, 0, 0])
+    check('All fields: friendship +5 (%d -> %d), ball +1 (%d -> %d), the Champion ribbon (%#x -> %#x)' % (
+        p0['friendship'], p1['friendship'], p0['ball'], p1['ball'], p0['ribbons'], p1['ribbons']),
+        p1['friendship'] == (p0['friendship'] + 5) % 256 and p1['ball'] == (p0['ball'] + 1) % 16 and
+        p1['ribbons'] == p0['ribbons'] | 1 << 15)
     check('stats higher for the levels and EVs', all(b > a for a, b in zip(p0['stats'][1:], p1['stats'][1:])))
     others = all(data1[0xF80 + 0x238 + 100 * k:0xF80 + 0x238 + 100 * (k + 1)] ==
                  data0[0xF80 + 0x238 + 100 * k:0xF80 + 0x238 + 100 * (k + 1)] for k in range(1, 5))
@@ -360,7 +383,8 @@ def main(rom, mb_path, out):
     lead = mon(g.read(g.sym['gPlayerParty'], 100))
     check('Emerald\'s party in RAM: the edited lead, level %d, nickname, item, IVs, EVs' % lead['level'],
           lead['ok'] and lead['level'] == p1['level'] and lead['nick'] == p1['nick'] and lead['item'] == 13 and
-          lead['ivs'] == p1['ivs'] and lead['evs'] == p1['evs'] and lead['moves'] == p1['moves'])
+          lead['ivs'] == p1['ivs'] and lead['evs'] == p1['evs'] and lead['moves'] == p1['moves'] and
+          lead['friendship'] == p1['friendship'] and lead['ball'] == p1['ball'] and lead['ribbons'] == p1['ribbons'])
     egg = mon(g.read(g.sym['gPlayerParty'] + 500, 100))
     check('Emerald\'s party in RAM: the egg, holding item 4', egg['ok'] and egg['item'] == 4 and egg['species'] == egg1['species'])
     g.call_once(RECALC)
@@ -384,6 +408,10 @@ def main(rom, mb_path, out):
                 lead['nickname'] == 'AD' and lead['level'] == p1['level'] and lead['item'] == 13 and
                 lead['moves'] == p1['moves'] and lead['ivs'] == p1['ivs'] and lead['evs'] == p1['evs'] and
                 lead['stats'] == [p1['stats'][1]] + p1['stats'][2:] and lead['checksum_ok'])
+            check('PKHeX: the All fields edits (friendship %d, ball %d, ribbons %d)' % (
+                lead['friendship'], lead['ball'], lead['ribbon_count']),
+                lead['friendship'] == p1['friendship'] and lead['ball'] == p1['ball'] and
+                lead['ribbon_count'] == b['party'][0]['ribbon_count'] + 1)
             check('PKHeX: party members 2 to 5 unchanged', a['party'][1:5] == b['party'][1:5])
             ea, eb = a['party'][5], b['party'][5]
             check('PKHeX: the egg holds item 4, and is otherwise as it was (legal: %s)' % ea['legal'],

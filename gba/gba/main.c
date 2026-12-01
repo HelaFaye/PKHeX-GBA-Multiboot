@@ -9,6 +9,7 @@
 #include <stdint.h>
 
 #include "../src/edit.h"
+#include "../src/fields.h"
 #include "../src/g3save.h"
 #include "../src/g3text.h"
 #include "../src/mem.h"
@@ -28,6 +29,7 @@ typedef struct {
     int32_t last_write;                   /* G3_OK or an error */
     uint32_t chip_id;
     uint32_t tables;                      /* ROM tables found */
+    uint32_t field;                       /* the field selected in All fields */
 } status_t;
 __attribute__((section(".status"))) volatile status_t g_status;
 
@@ -38,7 +40,7 @@ static romdata_t s_rd;
 static char s_code[5];
 static int s_dirty;
 
-enum { SCR_MAIN, SCR_PARTY, SCR_BOX, SCR_MON, SCR_NAME, SCR_CONFIRM, SCR_ERROR };
+enum { SCR_MAIN, SCR_PARTY, SCR_BOX, SCR_MON, SCR_NAME, SCR_CONFIRM, SCR_ERROR, SCR_FIELDS };
 
 static char buf[32];
 
@@ -152,15 +154,16 @@ static void write_save(void) {
 enum { ROW_NAME, ROW_LEVEL, ROW_ITEM, ROW_MOVE1, ROW_MOVE4 = ROW_MOVE1 + 3, ROW_IV, ROW_EV, ROWS };
 static const char *const stat_names[6] = {"HP", "Atk", "Def", "Spe", "SpA", "SpD"};
 
-static int name_editor(uint8_t name[10]) {
-    uint8_t work[10];
-    mem_copy(work, name, 10);
+/* Edit len game characters (a nickname: 10; a trainer's name: 7). */
+static int name_editor(uint8_t *name, int len, const char *title) {
+    uint8_t work[16];
+    mem_copy(work, name, (size_t)len);
     int pos = 0;
     for (;;) {
-        header("Nickname");
-        char shown[11];
-        for (int k = 0; k < 10; k++) shown[k] = (char)(work[k] == 0xFF ? '_' : g3_to_font(work[k]));
-        shown[10] = 0;
+        header(title);
+        char shown[17];
+        for (int k = 0; k < len; k++) shown[k] = (char)(work[k] == 0xFF ? '_' : g3_to_font(work[k]));
+        shown[len] = 0;
         put(10, 6, PAL_TEXT, shown);
         put(10 + pos, 7, PAL_SEL, "^");
         footer("Up/Dn:letter <>:move SEL:end");
@@ -175,14 +178,69 @@ static int name_editor(uint8_t name[10]) {
             work[pos] = g3_name_chars[idx];
             for (int j = 0; j < pos; j++) if (work[j] == 0xFF) work[j] = 0x00;   /* no gaps */
         }
-        if ((k & KEY_RIGHT) && pos < 9) pos++;
+        if ((k & KEY_RIGHT) && pos < len - 1) pos++;
         if ((k & KEY_LEFT) && pos > 0) pos--;
-        if (k & KEY_SELECT) for (int j = pos; j < 10; j++) work[j] = 0xFF;
+        if (k & KEY_SELECT) for (int j = pos; j < len; j++) work[j] = 0xFF;
         if (k & KEY_B) return 0;
         if ((k & (KEY_A | KEY_START)) && work[0] != 0xFF) {
-            mem_copy(name, work, 10);
+            mem_copy(name, work, (size_t)len);
             return 1;
         }
+    }
+}
+
+/* Every field of a record (src/fields.c), PKHeX's tabs in one list: any
+ * value of each field's width can be set. Nothing is worked out again here:
+ * these are the raw values (the main screen recalculates stats). */
+static int field_screen(mon_t *m) {
+    const int n = m->party ? pk3_fields_count : pk3_fields_party_first;
+    int sel = 0, top = 0, changed = 0;
+    for (;;) {
+        g_status.screen = SCR_FIELDS;
+        g_status.field = (uint32_t)sel;
+        header("All fields");
+        if (sel < top) top = sel;
+        if (sel >= top + 17) top = sel - 16;
+        for (int r = 0; r < 17 && top + r < n; r++) {
+            const field_t *f = &pk3_fields[top + r];
+            const int pal = top + r == sel ? PAL_SEL : PAL_TEXT;
+            char v[24];
+            const uint32_t x = field_get(f, m->b);
+            switch (f->kind) {
+            case FK_TEXT: g3_decode(m->b + f->off, f->size, v); break;
+            case FK_BOOL: v[0] = x ? 'Y' : 'N'; v[1] = 'e'; v[2] = 's'; v[3] = 0; if (!x) { v[1] = 'o'; v[2] = 0; } break;
+            case FK_HEX: fmt_hex(v, x, f->size * 2 > 8 ? 8 : (f->bits ? (f->bits + 3) / 4 : f->size * 2)); break;
+            case FK_NATURE: { const char *nm = nature_names[mon_pid(m) % 25]; int k = 0; while (nm[k] && k < 20) { v[k] = nm[k]; k++; } v[k] = 0; break; }
+            case FK_SPECIES: romdata_species_name(&s_rd, (uint16_t)x, v); break;
+            case FK_MOVE: romdata_move_name(&s_rd, (uint16_t)x, v); break;
+            case FK_ITEM: romdata_item_name(&s_rd, (uint16_t)x, v); break;
+            default: fmt_u(v, x, 1); break;
+            }
+            putn(0, 1 + r, pal, f->name, 14);
+            putn(14, 1 + r, pal, v, 16);
+        }
+        footer("<>:1 LR:16 A:name B:back");
+        const int k = wait_key();
+        if (k & KEY_B) return changed;
+        if (k & KEY_UP) sel = (sel + n - 1) % n;
+        if (k & KEY_DOWN) sel = (sel + 1) % n;
+        const field_t *f = &pk3_fields[sel];
+        if ((k & KEY_A) && f->kind == FK_TEXT) {
+            uint8_t nm[16];
+            mem_copy(nm, m->b + f->off, f->size);
+            if (name_editor(nm, f->size, f->name)) { mem_copy(m->b + f->off, nm, f->size); changed = 1; }
+            continue;
+        }
+        int32_t d = 0;
+        if (k & KEY_RIGHT) d = 1;
+        if (k & KEY_LEFT) d = -1;
+        if (k & KEY_R) d = 16;
+        if (k & KEY_L) d = -16;
+        if (!d || f->kind == FK_TEXT) continue;
+        /* nature lives in the PID: stepping it steps the PID, which moves
+         * the nature by the same amount (and changes what else the PID says) */
+        field_step(f->kind == FK_NATURE ? &pk3_fields[3] : f, m->b, d);
+        changed = 1;
     }
 }
 
@@ -282,8 +340,8 @@ static void mon_screen(uint8_t *src, int party) {
                 put(5 + s * 4, y0 + ROWS + 2, PAL_TEXT, buf);
             }
         }
-        footer(row >= ROW_IV ? "<>:1 LR:10 A:next stat B:done" : row == ROW_NAME ? "A: change name    B: done"
-                                                                      : "<>: 1   L/R: 10   B: done");
+        footer(row >= ROW_IV ? "<>:1 LR:10 A:stat SEL:all" : row == ROW_NAME ? "A:name  SEL:all fields  B:done"
+                                                                      : "<>:1 L/R:10 SEL:all B:done");
         {
             const char *warn = 0;
             if (egg) warn = "An egg: edits may break it";
@@ -305,10 +363,14 @@ static void mon_screen(uint8_t *src, int party) {
         if (k & KEY_R) d = 10;
         if (k & KEY_L) d = -10;
         if ((k & KEY_A) && row >= ROW_IV) col = (col + 1) % 6;
+        if (k & KEY_SELECT) {                         /* every field, raw */
+            if (field_screen(&m)) changed = 1;
+            continue;
+        }
         if ((k & KEY_A) && row == ROW_NAME) {
             uint8_t nm[10];
             mem_copy(nm, mon_nickname(&m), 10);
-            if (name_editor(nm)) { edit_set_nickname(&m, nm); changed = 1; }
+            if (name_editor(nm, 10, "Nickname")) { edit_set_nickname(&m, nm); changed = 1; }
         }
         if (!d) continue;
         switch (row) {
