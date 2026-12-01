@@ -4,10 +4,10 @@
 #   make test ROM=x.gba SYM=x.sym    also against a ROM and pret's symbols
 #   make                             editor.mb (arm-none-eabi-gcc)
 #   make font                        src/font_data.c from tools/font.txt
-CORE := src/g3save.c src/mon.c src/g3text.c src/growth.c src/romdata.c src/edit.c src/mem.c
+CORE := src/g3save.c src/mon.c src/g3text.c src/growth.c src/romdata.c src/edit.c src/fields.c src/mem.c
 HOSTCC ?= cc
 
-.PHONY: all test font clean mgba oracle mgba-oracle
+.PHONY: all test font clean mgba oracle mgba-oracle fields-oracle
 all: build/editor.mb
 
 CROSS ?= arm-none-eabi-
@@ -35,9 +35,20 @@ build/test_flash: test/test_flash.c gba/flash.c gba/flash.h src/g3save.c src/mem
 	$(HOSTCC) -std=gnu11 -O1 -g -Wall -Wextra -fsanitize=address,undefined -DFLASH_HOST -o $@ \
 	    test/test_flash.c gba/flash.c src/g3save.c src/mem.c
 
-test: build/test_core build/test_flash
+build/test_fields: test/test_fields.c src/fields.c src/mon.c src/g3text.c src/mem.c src/*.h | build
+	$(HOSTCC) -std=gnu11 -O1 -g -Wall -Wextra -fsanitize=address,undefined -o $@ \
+	    test/test_fields.c src/fields.c src/mon.c src/g3text.c src/mem.c
+
+test: build/test_core build/test_flash build/test_fields
 	./build/test_core $(if $(ROM),"$(ROM)" "$(SYM)")
 	./build/test_flash
+	./build/test_fields
+
+# Every PK3 field the editor writes, read back by PKHeX itself (no ROM needed)
+fields-oracle: build/test_fields build/oracle/Oracle.dll
+	rm -rf build/fields && mkdir -p build/fields
+	./build/test_fields build/fields > /dev/null
+	python3 -I test/test_fields.py build/fields dotnet build/oracle/Oracle.dll
 
 font:
 	python3 tools/mkfont.py tools/font.txt src/font_data.c

@@ -3,7 +3,18 @@
 using System.Text.Json;
 using PKHeX.Core;
 
-if (args.Length != 2 || args[0] != "dump") { Console.Error.WriteLine("oracle dump <file.sav>"); return 2; }
+if (args.Length != 2 || (args[0] != "dump" && args[0] != "pk3")) {
+    Console.Error.WriteLine("oracle dump <file.sav> | oracle pk3 <file.pk3>");
+    return 2;
+}
+if (args[0] == "pk3") {
+    // one record, encrypted as a save holds it (80 bytes, or 100 for the party)
+    var raw = File.ReadAllBytes(args[1]);
+    PokeCrypto.Decrypt3(raw);
+    var pk = new PK3(raw);
+    Console.WriteLine(JsonSerializer.Serialize(Mon(pk)));
+    return 0;
+}
 var sav = SaveUtil.GetSaveFile(File.ReadAllBytes(args[1]));
 if (sav is not SAV3 s3) { Console.Error.WriteLine("not a Generation 3 save"); return 1; }
 
@@ -19,10 +30,21 @@ static object Mon(PK3 p) => new {
     pp_ups = new[] { p.Move1_PPUps, p.Move2_PPUps, p.Move3_PPUps, p.Move4_PPUps },
     ivs = new[] { p.IV_HP, p.IV_ATK, p.IV_DEF, p.IV_SPE, p.IV_SPA, p.IV_SPD },
     evs = new[] { p.EV_HP, p.EV_ATK, p.EV_DEF, p.EV_SPE, p.EV_SPA, p.EV_SPD },
-    contest = new[] { p.ContestCool, p.ContestBeauty, p.ContestCute, p.ContestSmart, p.ContestTough, p.ContestSheen },
+    contest = new int[] { p.ContestCool, p.ContestBeauty, p.ContestCute, p.ContestSmart, p.ContestTough, p.ContestSheen },
     ribbon_count = p.RibbonCount, shiny = p.IsShiny,
     stats = new[] { p.Stat_HPMax, p.Stat_ATK, p.Stat_DEF, p.Stat_SPE, p.Stat_SPA, p.Stat_SPD }, hp = p.Stat_HPCurrent,
     checksum_ok = p.Valid, legal = new LegalityAnalysis(p).Valid,
+    // byte arrays would be written as base64: every array here is int
+    // the rest of the record, for the field table's test
+    tid_raw = p.TID16, sid_raw = p.SID16, flag_bad_egg = p.FlagIsBadEgg, flag_has_species = p.FlagHasSpecies,
+    flag_egg = p.FlagIsEgg, sanity = p.Sanity, species_internal = p.SpeciesInternal,
+    ribbons_contest = new int[] { p.RibbonCountG3Cool, p.RibbonCountG3Beauty, p.RibbonCountG3Cute, p.RibbonCountG3Smart, p.RibbonCountG3Tough },
+    ribbons = new[] { p.RibbonChampionG3, p.RibbonWinning, p.RibbonVictory, p.RibbonArtist, p.RibbonEffort,
+        p.RibbonChampionBattle, p.RibbonChampionRegional, p.RibbonChampionNational, p.RibbonCountry, p.RibbonNational,
+        p.RibbonEarth, p.RibbonWorld },
+    ribbons_unused = new[] { p.Unused1, p.Unused2, p.Unused3, p.Unused4 },
+    status = p.Status_Condition, stat_level = p.Stat_Level, mail_id = p.HeldMailID,
+    is_egg_iv = ((p.IV32 >> 30) & 1) == 1,
 };
 
 var party = s3.PartyData.Select(p => Mon((PK3)p)).ToArray();

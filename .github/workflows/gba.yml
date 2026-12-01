@@ -20,8 +20,8 @@ jobs:
         run: make -C gba test
       - name: The multiboot image
         run: make -C gba
-      - name: The PKHeX oracle builds
-        run: make -C gba oracle
+      - name: Every PK3 field the editor writes, read back by PKHeX
+        run: make -C gba fields-oracle
       - uses: actions/upload-artifact@v4
         with:
           name: editor.mb
