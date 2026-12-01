@@ -221,7 +221,7 @@ public static class EncounterServerDate
         {1012, new(2024, 11, 21, 2025, 06, 01)}, // Operation Get Mythical's KOR Zarude
         {1013, new(2024, 11, 21, 2025, 06, 01)}, // Operation Get Mythical's KOR Deoxys
         {1010, new(2025, 01, 21, 2025, 04, 01)}, // Pokémon Lucario & The Mystery of Mew Movie Gift KOR 아론's Lucario
-        {0514, new(2025, 02, 05, 2025, 07, 01, +2)}, // Pokémon Day 2025 Flying Tera Type Eevee
+        {0514, new(2025, 02, 04, 2025, 07, 01, +3)}, // Pokémon Day 2025 Flying Tera Type Eevee
         {0519, new(2025, 02, 20, 2025, 03, 01)}, // Marco's Jumpluff
         {0066, new(2025, 04, 18, 2025, 08, 01)}, // Wei Chyr's Rillaboom
         {1019, new(2025, 04, 24, 2025, 07, 01)}, // Pokémon Town - KOR Ditto Project
@@ -262,6 +262,8 @@ public static class EncounterServerDate
         {1615, new(2026, 10, 28, 2026, 11, 19)}, // Spewpa
         {0105, new(2026, 11, 01, 2028, 02, 01)}, // PokéCenter Audino Birthday Gift (Extension)
         {1616, new(2026, 11, 05, 2027, 02, 26)}, // Poké Ball Vivillon
+        {1613, new(2026, 11, 12, 2027, 01, 08)}, // Shiny Xerneas
+      //{  -1, new(2026, 12, 10, 2027, 02, 04)}, // Shiny Yveltal
 
         {0603, new(2026, 08, 28)}, // WCS 2026 Greninja
 
