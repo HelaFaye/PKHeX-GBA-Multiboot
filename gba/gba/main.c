@@ -20,6 +20,7 @@
 #include "../src/g3text.h"
 #include "../src/mem.h"
 #include "../src/romdata.h"
+#include "../src/sav3.h"
 #include "flash.h"
 #include "hw.h"
 
@@ -51,7 +52,7 @@ static romdata_t s_rd;
 static char s_code[5];
 static int s_dirty;
 
-enum { SCR_MON = 3, SCR_NAME, SCR_CONFIRM, SCR_ERROR, SCR_FIELDS, SCR_HOME };
+enum { SCR_MON = 3, SCR_NAME, SCR_CONFIRM, SCR_ERROR, SCR_FIELDS, SCR_HOME, SCR_TRAINER, SCR_BAG };
 
 static char buf[32];
 
@@ -514,8 +515,116 @@ static void draw_party(int sel) {
     footer("A:open  SEL:tab");
 }
 
-static const char *const sav_items[] = {"Write to cartridge", "Undo all edits"};
-#define SAV_ITEMS 2
+/* ---- the SAV tab's editors: the trainer, the bag ------------------------------- */
+
+static int step_of(int k) {
+    int d = (k & KEY_RIGHT) ? 1 : (k & KEY_LEFT) ? -1 : 0;
+    if (keys_held() & KEY_A) d *= 10;            /* A held: by ten */
+    return d;
+}
+
+static void trainer_screen(void) {
+    int sel = 0, top = 0;
+    const int n = sav3e_trainer_count;
+    for (;;) {
+        g_status.screen = SCR_TRAINER;
+        g_status.erow = (uint32_t)sel;
+        if (sel < top) top = sel;
+        if (sel >= top + 17) top = sel - 16;
+        header("Trainer info");
+        for (int r = 0; r < 17 && top + r < n; r++) {
+            const sfield_t *f = &sav3e_trainer[top + r];
+            const int on = top + r == sel;
+            char v[24];
+            const uint32_t x = sav3_get(&s_save, f);
+            if (f->f.kind == FK_TEXT) g3_decode(sav3_block(&s_save, f) + f->f.off, f->f.size, v);
+            else if (f->f.kind == FK_HEX) fmt_hex(v, x, 8);
+            else if (f->f.kind == FK_ITEM) romdata_item_name(&s_rd, (uint16_t)x, v);
+            else fmt_u(v, x, 1);
+            putn(0, 1 + r, on ? PAL_SEL : PAL_TEXT, f->f.name, 15);
+            putn(15, 1 + r, on ? PAL_SEL : PAL_FIELD, v, 15);
+        }
+        footer("<>:1 A+<>:10 A:name B:back");
+        const int k = wait_key();
+        if (k & KEY_B) return;
+        if (k & KEY_UP) sel = (sel + n - 1) % n;
+        if (k & KEY_DOWN) sel = (sel + 1) % n;
+        const sfield_t *f = &sav3e_trainer[sel];
+        if (f->f.kind == FK_TEXT) {
+            if (k & KEY_A) {
+                uint8_t nm[16];
+                uint8_t *at = sav3_block(&s_save, f) + f->f.off;
+                mem_copy(nm, at, f->f.size);
+                if (name_editor(nm, f->f.size, "Trainer name")) { mem_copy(at, nm, f->f.size); s_dirty = 1; }
+            }
+            continue;
+        }
+        const int d = step_of(k);
+        if (!d) continue;
+        const uint64_t m = (uint64_t)field_max(&f->f) + 1;
+        const uint32_t v = (uint32_t)((((int64_t)sav3_get(&s_save, f) + d) % (int64_t)m + (int64_t)m) % (int64_t)m);
+        if (f->f.off == 0xAC && f->block == SB_SMALL) sav3_set_key(&s_save, v);   /* re-encrypts what it hides */
+        else sav3_set(&s_save, f, v);
+        s_dirty = 1;
+    }
+}
+
+static void bag_screen(void) {
+    int p = 0, sel = 0, top = 0, col = 0;
+    for (;;) {
+        const pouch_t *pc = &sav3e_pouches[p];
+        if (sel >= pc->slots) sel = pc->slots - 1;
+        if (sel < top) top = sel;
+        if (sel >= top + 14) top = sel - 13;
+        g_status.screen = SCR_BAG;
+        g_status.etab = (uint32_t)p;
+        g_status.erow = (uint32_t)sel;
+        g_status.field = (uint32_t)col;
+        cls();
+        fill(0, 0, 30, 1, PAL_TABOFF);
+        putn(0, 0, PAL_TAB, pc->name, 12);
+        fmt_u(buf, (uint32_t)p + 1, 1);
+        put(13, 0, PAL_TABOFF, buf);
+        put(14, 0, PAL_TABOFF, "/6  L/R: pouch");
+        put(0, 2, PAL_DIM, "Item");
+        put(23, 2, PAL_DIM, "Count");
+        for (int r = 0; r < 14 && top + r < pc->slots; r++) {
+            uint16_t it, ct;
+            sav3_item_get(&s_save, pc, top + r, &it, &ct);
+            const int on = top + r == sel;
+            char v[16];
+            romdata_item_name(&s_rd, it, v);
+            putn(0, 3 + r, on && col == 0 ? PAL_SEL : PAL_FIELD, v, 22);
+            fmt_u(buf, ct, 5);
+            putn(23, 3 + r, on && col == 1 ? PAL_SEL : PAL_FIELD, buf, 7);
+        }
+        uint16_t it, ct;
+        sav3_item_get(&s_save, pc, sel, &it, &ct);
+        if (it) show_item_icon(0, 208, 128, it);
+        footer(col ? "<>:count A+:10 ST:item B:back" : "<>:item A+:10 ST:count B:back");
+        const int k = wait_key();
+        if (k & KEY_B) return;
+        if (k & KEY_R) { p = (p + 1) % POUCHES; sel = top = 0; continue; }
+        if (k & KEY_L) { p = (p + POUCHES - 1) % POUCHES; sel = top = 0; continue; }
+        if (k & KEY_START) col ^= 1;
+        if (k & KEY_UP) sel = (sel + pc->slots - 1) % pc->slots;
+        if (k & KEY_DOWN) sel = (sel + 1) % pc->slots;
+        const int d = step_of(k);
+        if (!d) continue;
+        if (col == 0) {
+            const int n = s_rd.items_max ? s_rd.items_max + 1 : 65536;
+            it = (uint16_t)((((int)it + d) % n + n) % n);
+            if (it && !ct) ct = 1;                       /* a new item: one of it */
+        } else {
+            ct = (uint16_t)(((int)ct + d) & 0xFFFF);
+        }
+        sav3_item_set(&s_save, pc, sel, it, ct);
+        s_dirty = 1;
+    }
+}
+
+static const char *const sav_items[] = {"Trainer info", "Bag", "Write to cartridge", "Undo all edits"};
+#define SAV_ITEMS 4
 
 static void draw_sav(int sel) {
     cls();
@@ -547,7 +656,8 @@ static void draw_sav(int sel) {
     fmt_hex(buf, g_status.chip_id, 4);
     put(9, 6, PAL_TEXT, buf);
     put(14, 6, s_rd.species_names ? PAL_DIM : PAL_WARN, s_rd.species_names ? "names: ROM" : "no names");
-    for (int k = 0; k < SAV_ITEMS; k++) putn(1, 9 + 2 * k, k == sel ? PAL_SEL : PAL_FIELD, sav_items[k], 28);
+    for (int k = 0; k < SAV_ITEMS; k++) putn(1, 8 + 2 * k, k == sel ? PAL_SEL : PAL_FIELD, sav_items[k], 28);
+    if (!sav3_supported(&s_save)) put(1, 16, PAL_WARN, "Trainer and bag: Emerald only, so far");
     footer(s_dirty ? "Edits are not written yet." : "A:choose  SEL:tab");
 }
 
@@ -581,8 +691,11 @@ static void home(void) {
         } else {
             if (k & KEY_DOWN) ssel = (ssel + 1) % SAV_ITEMS;
             if (k & KEY_UP) ssel = (ssel + SAV_ITEMS - 1) % SAV_ITEMS;
-            if ((k & KEY_A) && ssel == 0 && confirm("Write the save to the game?")) write_save();
-            if ((k & KEY_A) && ssel == 1 && s_dirty && confirm("Undo every edit?")) load_or_fail();
+            const int ok = sav3_supported(&s_save);
+            if ((k & KEY_A) && ssel == 0 && ok) trainer_screen();
+            if ((k & KEY_A) && ssel == 1 && ok) bag_screen();
+            if ((k & KEY_A) && ssel == 2 && confirm("Write the save to the game?")) write_save();
+            if ((k & KEY_A) && ssel == 3 && s_dirty && confirm("Undo every edit?")) load_or_fail();
         }
     }
 }

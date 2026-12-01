@@ -36,9 +36,16 @@ on .NET, and this program is C for a 16 MHz ARM7 with 256 KB of RAM.
      D-pad moves the cursor. The line under the grid names what is under it,
      and A opens it.
    - **Party:** the six party slots, with icons, levels and HP.
-   - **SAV:** the game, trainer, IDs and save slot. **Write to cartridge**
-     writes every edit after you confirm; **Undo all edits** reads the save
-     again.
+   - **SAV:** the game, trainer, IDs and save slot, and:
+     - **Trainer info:** name, gender, TID, SID, money, coins, Battle Points,
+       Berry Powder, play time, the registered item, the button mode, and the
+       security key. Changing the key re-encrypts the values it hides.
+     - **Bag:** the five pouches and the PC, by L/R. Left/Right change the
+       item; START switches to its count.
+     - **Write to cartridge** writes every edit after you confirm.
+     - **Undo all edits** reads the save again.
+
+     Trainer info and the bag are Emerald's layout only, so far.
 
 **A Pokémon** opens in the editor: its icon, name, species, level, nature and
 held item on top, then PKHeX's tabs, switched with **L/R**:

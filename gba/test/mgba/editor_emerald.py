@@ -314,7 +314,24 @@ def main(rom, mb_path, out):
     key(e, SELECT, 2)                            # Box -> Party -> SAV
     check('the SAV tab', status(e)['tab'] == 2)
     e.shot(os.path.join(out, '5b-sav.png'))
-    key(e, A)                                    # Write to cartridge
+    key(e, A)                                    # Trainer info
+    check('Trainer info opens', status(e)['screen'] == 9)
+    key(e, DOWN, 4)                              # Money
+    key(e, RIGHT, 3)                             # + 3
+    key(e, DOWN)                                 # Coins
+    key(e, A | RIGHT, 2)                         # + 20
+    e.shot(os.path.join(out, '5c-trainer.png'))
+    key(e, B)
+    key(e, DOWN)                                 # Bag
+    key(e, A)
+    check('the Bag opens, on Items', status(e)['screen'] == 10 and status(e)['etab'] == 0)
+    key(e, RIGHT, 13)                            # slot 1: item 13, one of it
+    key(e, START)                                # the count
+    key(e, RIGHT, 4)                             # 5
+    e.shot(os.path.join(out, '5d-bag.png'))
+    key(e, B)
+    key(e, DOWN)                                 # Write to cartridge
+    key(e, A)
     check('asked to confirm', status(e)['screen'] == 5)
     key(e, A)
     for _ in range(600):
@@ -366,7 +383,17 @@ def main(rom, mb_path, out):
           {k: v for k, v in egg0.items() if k != 'item'} and raw1[:8] == raw0[:8] and raw1[80:] == raw0[80:])
     # Every byte of the 14 sections, outside the three records edited, as it was:
     # the trainer, the bag, the dex, flags, the other Pokemon, box names...
-    edited = [(0xF80 + 0x238, 100), (0xF80 + 0x238 + 500, 100), (5 * 0xF80 + 4 + 80, 80)]
+    edited = [(0xF80 + 0x238, 100), (0xF80 + 0x238 + 500, 100), (5 * 0xF80 + 4 + 80, 80),
+              (0xF80 + 0x490, 6), (0xF80 + 0x560, 4)]          # money and coins; Items slot 1
+    key0 = struct.unpack('<I', data1[0xAC:0xB0])[0]
+    money1 = struct.unpack('<I', data1[0xF80 + 0x490:0xF80 + 0x494])[0] ^ key0
+    money0 = struct.unpack('<I', data0[0xF80 + 0x490:0xF80 + 0x494])[0] ^ key0
+    coins1 = (struct.unpack('<H', data1[0xF80 + 0x494:0xF80 + 0x496])[0] ^ key0) & 0xFFFF
+    it1, ct1 = struct.unpack('<HH', data1[0xF80 + 0x560:0xF80 + 0x564])
+    check('Trainer info: money +3 (%d -> %d), coins 20 (%d)' % (money0, money1, coins1),
+          money1 == money0 + 3 and coins1 == 20)
+    check('Bag: Items slot 1 holds item 13 x%d (the count kept XORed with the key)' % ((ct1 ^ key0) & 0xFFFF),
+          it1 == 13 and (ct1 ^ key0) & 0xFFFF == 5)
     def outside(d):
         b = bytearray(d)
         for o, n in edited:
@@ -427,10 +454,19 @@ def main(rom, mb_path, out):
             check('PKHeX: the egg holds item 4, and is otherwise as it was (legal: %s)' % ea['legal'],
                   ea['item'] == 4 and ea['egg'] and {k: v for k, v in ea.items() if k not in ('item', 'legal')} ==
                   {k: v for k, v in eb.items() if k not in ('item', 'legal')})
-            same = [k for k in ('trainer', 'pouches', 'dex_seen', 'dex_caught', 'box_names', 'box_wallpapers',
-                                'current_box', 'game') if a[k] == b[k]]
-            check('PKHeX: trainer, every pouch, the dex (seen and caught, species by species), box names, '
-                  'wallpapers, the current box: unchanged (%d of 8)' % len(same), len(same) == 8)
+            same = [k for k in ('dex_seen', 'dex_caught', 'box_names', 'box_wallpapers', 'current_box', 'game')
+                    if a[k] == b[k]]
+            check('PKHeX: the dex (seen and caught, species by species), box names, wallpapers, the current '
+                  'box: unchanged (%d of 6)' % len(same), len(same) == 6)
+            ta, tb = dict(a['trainer']), dict(b['trainer'])
+            money_ok = ta.pop('money') == tb.pop('money') + 3
+            coins_ok = ta.pop('coins') == 20
+            tb.pop('coins')
+            check('PKHeX: money +3 and coins 20, the rest of the trainer unchanged', money_ok and coins_ok and ta == tb)
+            pa = {p['type']: p['items'] for p in a['pouches']}
+            pb = {p['type']: p['items'] for p in b['pouches']}
+            check('PKHeX: Items holds item 13 x5 first; every other pouch unchanged (%s)' % pa['Items'][:2],
+                  pa['Items'][0] == [13, 5] and all(pa[t] == pb[t] for t in pa if t != 'Items'))
             check('PKHeX: all %d box slots read, empty ones too' % len(a['boxes']), len(a['boxes']) == 420)
             moved = [x for x, y in zip(a['boxes'], b['boxes']) if x != y]
             check('PKHeX: in the boxes only the edited one changed (box %s slot %s: moves %s -> %s)' % (
