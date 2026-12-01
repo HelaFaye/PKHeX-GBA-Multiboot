@@ -68,6 +68,10 @@ uint16_t romdata_next_holdable(const romdata_t *rd, uint16_t cur, int delta);
  * The icon of a Pokemon: 1024 bytes (two 32x32 4bpp frames, 512 each),
  * pointing into the ROM, or 0. */
 const uint8_t *romdata_mon_icon(const romdata_t *rd, uint16_t species);
+/* Which of the icon palettes it uses (0..5), or -1. */
+int romdata_mon_icon_palette_index(const romdata_t *rd, uint16_t species);
+/* Icon palette k (0..5), 16 colours, or 0. */
+const uint16_t *romdata_icon_palette_n(const romdata_t *rd, int k);
 /* Its palette, 16 colours (BGR555), or 0. */
 const uint16_t *romdata_mon_icon_palette(const romdata_t *rd, uint16_t species);
 /* An item's icon: 24x24 4bpp tiles (288 bytes, 3x3 tiles) and 16 colours;

@@ -215,3 +215,15 @@ int romdata_item_icon(const romdata_t *rd, uint16_t item, uint8_t tiles[288], ui
     for (int k = 0; k < 16; k++) pal[k] = (uint16_t)(pb[2 * k] | pb[2 * k + 1] << 8);
     return 0;
 }
+
+int romdata_mon_icon_palette_index(const romdata_t *rd, uint16_t species) {
+    if (!rd->mon_icon_pal_idx || species >= ICON_SPECIES) return -1;
+    return rd->rom[rd->mon_icon_pal_idx + species];
+}
+
+const uint16_t *romdata_icon_palette_n(const romdata_t *rd, int k);
+const uint16_t *romdata_icon_palette_n(const romdata_t *rd, int k) {
+    if (!rd->mon_icon_pals || k < 0 || k > 5) return 0;
+    const uint32_t o = rom_off(rd32(rd->rom + rd->mon_icon_pals + 8u * (uint32_t)k), rd->size, 32);
+    return o ? (const uint16_t *)(const void *)(rd->rom + o) : 0;
+}

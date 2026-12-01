@@ -157,9 +157,13 @@ def enc(text):
 
 # ---- driving the editor ------------------------------------------------------
 
+SCR_HOME = 8
+
+
 def status(e):
-    magic, screen, writes, last, chip, tables, field = struct.unpack('<IIIiIII', e.read(STATUS, 28))
-    return dict(magic=magic, screen=screen, writes=writes, last=last, chip=chip, tables=tables, field=field)
+    v = struct.unpack('<IIIiIIIIIIII', e.read(STATUS, 48))
+    return dict(zip(('magic', 'screen', 'writes', 'last', 'chip', 'tables', 'field', 'tab', 'cursor', 'box',
+                     'etab', 'erow'), v))
 
 
 # indices in src/fields.c's PK3 table
@@ -205,6 +209,7 @@ def main(rom, mb_path, out):
     before = savedata(e)
     slot0, count0, data0 = newest(before)
     party0 = [mon(data0[0xF80 + 0x238 + 100 * k:0xF80 + 0x238 + 100 * (k + 1)]) for k in range(6)]
+    p0_ivs = party0[0]['ivs']
     check('its party: the six given first (%s)' % [p['species'] for p in party0],
           [p['species'] for p in party0] == SPECIES[:6])
     box0 = [mon(data0[5 * 0xF80 + 4 + 80 * k:5 * 0xF80 + 4 + 80 * (k + 1)]) for k in range(2)]
@@ -232,13 +237,19 @@ def main(rom, mb_path, out):
     e.run(5)
     e.shot(os.path.join(out, '1-main.png'))
 
-    key(e, A)                                    # Party
-    check('the party screen', status(e)['screen'] == 1)
+    st = status(e)
+    check('Home opens on the Box tab, box %d (screen %d, tab %d)' % (st['box'] + 1, st['screen'], st['tab']),
+          st['screen'] == SCR_HOME and st['tab'] == 0)
+    e.shot(os.path.join(out, '1-box.png'))
+    key(e, SELECT)                               # the Party tab
+    check('SELECT: the Party tab', status(e)['tab'] == 1)
     e.shot(os.path.join(out, '2-party.png'))
-    key(e, A)                                    # the first Pokemon
-    check('the Pokemon screen', status(e)['screen'] == 3)
+    key(e, A)                                    # the lead
+    check('the editor, Main tab', status(e)['screen'] == 3 and status(e)['etab'] == 0)
     e.shot(os.path.join(out, '3-before.png'))
-    # nickname: A opens the editor; 'Z' at position 0 is one Down from 'A' (it wraps)
+    # Main tab rows: Level, Species, Nickname, EXP, Held item, ...
+    key(e, RIGHT, 10)                            # Level + 10
+    key(e, DOWN, 2)                              # Nickname
     key(e, A)
     check('the name editor', status(e)['screen'] == 4)
     key(e, SELECT)                               # end at 0: an empty name
@@ -247,25 +258,24 @@ def main(rom, mb_path, out):
     key(e, RIGHT)
     key(e, UP, 4)                                # 'D'
     key(e, A)
-    key(e, DOWN)                                 # Level
-    key(e, R)                                    # +10
-    key(e, DOWN)                                 # Item
+    key(e, DOWN, 2)                              # Held item
     key(e, RIGHT, 13)                            # item 13 (Potion, ...; the ROM's name)
-    key(e, DOWN)                                 # Move 1
-    key(e, LEFT)                                 # one less: Pound (1) -> 0, an empty slot
-    for _ in range(3):
-        key(e, DOWN)                             # to Move 4
+    key(e, R, 3)                                 # the Moves tab: Move 1, PP 1, PP Ups 1, Move 2, ...
+    check('R: the Moves tab', status(e)['etab'] == 3)
+    key(e, LEFT)                                 # Move 1 one less: Pound (1) -> 0, an empty slot
+    key(e, DOWN, 9)                              # Move 4
     key(e, RIGHT)
-    key(e, DOWN)                                 # IVs: HP
-    key(e, R, 4)                                 # +40: held at 31
-    key(e, A)                                    # Atk
-    key(e, LEFT, 3)
-    key(e, DOWN)                                 # EVs: the column stays on Atk
-    key(e, R, 26)                                # +260: held at 255
-    key(e, A)                                    # Def
-    key(e, R, 26)                                # 255 more: 510 in all
-    key(e, A, 4)                                 # SpD
-    key(e, R)                                    # nothing more fits
+    key(e, L)                                    # the Stats tab: IVs, then EVs
+    check('L: the Stats tab', status(e)['etab'] == 2)
+    key(e, RIGHT, (31 - p0_ivs[0]) % 32)         # IV HP to 31
+    key(e, DOWN)
+    key(e, LEFT, 3)                              # IV Atk 3 less (wrapping at 0, as its 5 bits do)
+    key(e, DOWN, 6)                              # EV Atk
+    key(e, A | RIGHT, 25)                        # A held: by ten
+    key(e, RIGHT, 5)                             # 255
+    key(e, DOWN)                                 # EV Def
+    key(e, A | RIGHT, 25)
+    key(e, RIGHT, 5)
     e.shot(os.path.join(out, '4-edited.png'))
     # All fields (SELECT): any field, raw, as PKHeX's tabs have them
     key(e, SELECT)
@@ -279,32 +289,32 @@ def main(rom, mb_path, out):
     check('... at the Champion ribbon (field %d)' % status(e)['field'], status(e)['field'] == F_CHAMPION)
     key(e, RIGHT)                                # set it
     e.shot(os.path.join(out, '4c-fields.png'))
-    key(e, B)                                    # back to the Pokemon
-    key(e, B)                                    # back to the party
-    key(e, DOWN, 5)                              # the egg, last in the party
+    key(e, B)                                    # back to the editor
+    key(e, B)                                    # back to the Party tab
+    key(e, DOWN, 2)
+    key(e, RIGHT)                                # slot 6: the egg
+    check('the cursor on party slot 6 (%d)' % status(e)['cursor'], status(e)['cursor'] == 5)
     key(e, A)
     check('the egg opens', status(e)['screen'] == 3)
-    # eggs are editable now (anything is, as in PKHeX); the warning line says so
+    # eggs are editable (anything is, as in PKHeX); the warning line says so
     warn = ''.join(chr(e.r16(0x0600F800 + (18 * 32 + x) * 2) & 0xFF) for x in range(30))
     check('... with the warning that edits may break it (%r)' % warn.strip(), 'egg' in warn.lower())
-    key(e, DOWN, 2)                              # its Item: an egg can be given one, as in PKHeX
+    key(e, DOWN, 4)                              # its Held item
     key(e, RIGHT, 4)                             # item 4 (the Poke Ball)
     e.shot(os.path.join(out, '4b-egg.png'))
-    key(e, B)                                    # back to the party
-    key(e, B)                                    # the menu
-    key(e, DOWN)                                 # Boxes
-    key(e, A)
-    check('the box screen', status(e)['screen'] == 2)
-    e.shot(os.path.join(out, '5-box.png'))
+    key(e, B)                                    # back to the Party tab
+    key(e, SELECT, 2)                            # Party -> SAV -> Box
+    check('the Box tab', status(e)['tab'] == 0)
     key(e, RIGHT)                                # the second Pokemon in box 1
+    e.shot(os.path.join(out, '5-box.png'))
     key(e, A)
-    for _ in range(3):
-        key(e, DOWN)                             # Move 1
-    key(e, RIGHT, 2)
+    key(e, R, 3)                                 # Moves
+    key(e, RIGHT, 2)                             # Move 1 two on
     key(e, B)
-    key(e, B)
-    key(e, DOWN)                                 # Write to cartridge
-    key(e, A)
+    key(e, SELECT, 2)                            # Box -> Party -> SAV
+    check('the SAV tab', status(e)['tab'] == 2)
+    e.shot(os.path.join(out, '5b-sav.png'))
+    key(e, A)                                    # Write to cartridge
     check('asked to confirm', status(e)['screen'] == 5)
     key(e, A)
     for _ in range(600):
@@ -338,7 +348,7 @@ def main(rom, mb_path, out):
     packed = [m for m in edited if m] + [0] * edited.count(0)
     check('moves 1 and 4 changed, then closed up with no gap (%s -> %s)' % (p0['moves'], p1['moves']),
           p1['moves'] == packed and p1['pp'][len([m for m in edited if m]):] == [0] * edited.count(0))
-    check('IVs: HP 31, Atk 3 less', p1['ivs'][0] == 31 and p1['ivs'][1] == max(0, p0['ivs'][1] - 3))
+    check('IVs: HP 31, Atk 3 less (mod 32)', p1['ivs'][0] == 31 and p1['ivs'][1] == (p0['ivs'][1] - 3) % 32)
     check('EVs: Atk 255, Def 255, then no more (510 in all)', p1['evs'] == [0, 255, 255, 0, 0, 0])
     check('All fields: friendship +5 (%d -> %d), ball +1 (%d -> %d), the Champion ribbon (%#x -> %#x)' % (
         p0['friendship'], p1['friendship'], p0['ball'], p1['ball'], p0['ribbons'], p1['ribbons']),

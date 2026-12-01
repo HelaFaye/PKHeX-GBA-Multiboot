@@ -17,8 +17,9 @@ on .NET, and this program is C for a 16 MHz ARM7 with 256 KB of RAM.
   - running on a real GBA;
   - the other games, which are untested;
   - the editing listed under "Not yet".
-- **The screens** are text on a 30×20 grid, in PKHeX's spirit but not its look:
-  no sprites, no box grid of icons, no tabs. See "Not yet".
+- **The screens** follow PKHeX's layout in its dark mode: a box of icons, the
+  party, the SAV tab, and the Pokémon editor's tabs. The icons are the game's
+  own, read from the cartridge.
 
 ## Using it
 
@@ -30,20 +31,36 @@ on .NET, and this program is C for a 16 MHz ARM7 with 256 KB of RAM.
    every test so far is in emulation.
 3. The editor reads the cartridge for about three seconds: the save, and the
    names and base stats it shows, which come from the cartridge itself.
-4. Menu:
-   - **Party**, **Boxes** (L/R change box): A opens a Pokémon.
-   - **Write to cartridge** writes every edit, after you confirm.
-   - **Undo all edits** reads the save again.
+4. **Home**, with PKHeX's tabs, switched with **SELECT**:
+   - **Box:** the box as a 6×5 grid of icons. L/R give the next box, and the
+     D-pad moves the cursor. The line under the grid names what is under it,
+     and A opens it.
+   - **Party:** the six party slots, with icons, levels and HP.
+   - **SAV:** the game, trainer, IDs and save slot. **Write to cartridge**
+     writes every edit after you confirm; **Undo all edits** reads the save
+     again.
 
-On a Pokémon:
+**A Pokémon** opens in the editor: its icon, name, species, level, nature and
+held item on top, then PKHeX's tabs, switched with **L/R**:
 
-| row | edit |
+| tab | rows |
 |---|---|
-| Name | A opens the name editor: Up/Down letter, Left/Right place, SELECT ends the name there, A done, B cancel |
-| Level | Left/Right ±1, L/R ±10. The level is set as the least experience for it. |
-| Item | ±1 / ±10, by item number, with the cartridge's name. The last item is read from the cartridge's own table. |
-| Move 1–4 | ±1 / ±10, by move number. The PP is set to the move's base PP, and its PP Ups are cleared. Move 0 empties the slot. On leaving, the moves close up so no empty slot comes before a used one, as the games keep them. |
-| IV, EV | A picks the stat (HP, Atk, Def, Spe, SpA, SpD), and Left/Right/L/R change it. IVs are 0–31; EVs are 0–255, at most 510 in all. |
+| Main | Level, species, nickname, EXP, held item, nature, PID, ability, friendship, Pokérus, language, egg |
+| Met | location, level, game, ball, fateful encounter |
+| Stats | IVs, EVs, the six stats (party), contest stats and sheen |
+| Moves | each move with its PP and PP Ups |
+| OT/Misc | OT name and gender, TID, SID, markings, every ribbon |
+
+- **Left/Right** step a row by 1, and **A held** with Left/Right by 10. **A** on
+  a name opens the name editor: Up/Down choose a letter, Left/Right the place,
+  SELECT ends the name there, A is done, B cancels.
+- **Level** is set as the least experience for it.
+- **A move** comes with its base PP, and its PP Ups are cleared. On leaving,
+  the moves close up so no empty slot comes before a used one.
+- **The stats** follow every edit, as in PKHeX.
+- **SELECT** shows **All fields**: every field of the record, raw, in one list.
+  Nothing is worked out again there.
+- **B** keeps the edits and goes back.
 
 Anything can be edited, as in PKHeX: eggs, Japanese Pokémon's names, items
 the game would not give, moves known twice. The bottom line warns of each:

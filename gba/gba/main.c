@@ -2,9 +2,15 @@
  * viewed, edited and written back, with the cartridge in the slot and this
  * program multibooted (doc: gba/README.md).
  *
- * Screens: the trainer and the menu; the party; the boxes; one Pokemon,
- * with its edits; a name. Edits stay in RAM until "Write to cartridge",
- * which writes the other save slot as the game would and reads it back.
+ * Laid out as PKHeX is, in its dark mode, so it is familiar:
+ * - Home has three tabs, switched with SELECT: Box (the 6x5 grid of icons,
+ *   L/R for the next box), Party, and SAV (the trainer, writing, undoing).
+ * - A Pokemon opens in the editor: its icon and name on top, then PKHeX's
+ *   tabs (Main, Met, Stats, Moves, OT/Misc), switched with L/R. SELECT there
+ *   shows All fields, raw.
+ * Icons and names come from the cartridge (src/romdata.c). Edits stay in RAM
+ * until SAV > Write to cartridge, which writes the other save slot as the
+ * game would and reads it back.
  */
 #include <stdint.h>
 
@@ -20,8 +26,8 @@
 #define ROM ((const uint8_t *)0x08000000)
 #define ROM_SCAN 0x01000000u              /* 16 MB: every Generation 3 game */
 
-/* The editor's state, where a test can find it: the screen and a write's
- * result, at a fixed address (editor.ld: 0x0203EF00). */
+/* The editor's state, where a test can find it, at a fixed address
+ * (editor.ld: 0x0203EF00). */
 typedef struct {
     uint32_t magic;                       /* "PKGB" when the save is loaded */
     uint32_t screen;
@@ -30,6 +36,11 @@ typedef struct {
     uint32_t chip_id;
     uint32_t tables;                      /* ROM tables found */
     uint32_t field;                       /* the field selected in All fields */
+    uint32_t tab;                         /* Home's tab: 0 Box, 1 Party, 2 SAV */
+    uint32_t cursor;                      /* Home's cursor: a slot, or a SAV entry */
+    uint32_t box;                         /* the box shown */
+    uint32_t etab;                        /* the editor's tab */
+    uint32_t erow;                        /* the editor's row */
 } status_t;
 __attribute__((section(".status"))) volatile status_t g_status;
 
@@ -40,7 +51,7 @@ static romdata_t s_rd;
 static char s_code[5];
 static int s_dirty;
 
-enum { SCR_MAIN, SCR_PARTY, SCR_BOX, SCR_MON, SCR_NAME, SCR_CONFIRM, SCR_ERROR, SCR_FIELDS };
+enum { SCR_MON = 3, SCR_NAME, SCR_CONFIRM, SCR_ERROR, SCR_FIELDS, SCR_HOME };
 
 static char buf[32];
 
@@ -49,7 +60,7 @@ static char buf[32];
 static void header(const char *title) {
     cls();
     putn(0, 0, PAL_HEAD, title, 30);
-    if (s_dirty) put(22, 0, PAL_HEAD, "edited");
+    if (s_dirty) put(23, 0, PAL_HEAD, "edited");
 }
 
 static void footer(const char *help) {
@@ -72,7 +83,7 @@ static void fail(const char *a, const char *b) {
     for (;;) vsync();
 }
 
-/* A Pokemon's species name, nickname, and level (box records by experience). */
+/* A Pokemon's level (box records keep only experience). */
 static int mon_level_of(mon_t *m) {
     if (m->party) return mon_level(m);
     species_stats_t sp;
@@ -82,6 +93,9 @@ static int mon_level_of(mon_t *m) {
 /* A record's name in font codes: its own nickname, or for a Japanese one (in
  * a character set the font lacks) its species name in brackets. */
 static void name_of(mon_t *m, char *out) {
+    /* an egg's name is the game's word for egg, in its own language (eggs are
+     * marked Japanese): shown as PKHeX does, "Egg" */
+    if (mon_is_egg(m)) { out[0] = 'E'; out[1] = 'g'; out[2] = 'g'; out[3] = 0; return; }
     if (!edit_name_is_japanese(m)) { g3_decode(mon_nickname(m), 10, out); return; }
     char sp[12];
     romdata_species_name(&s_rd, mon_species(m), sp);
@@ -92,22 +106,36 @@ static void name_of(mon_t *m, char *out) {
     out[2 + k] = 0;
 }
 
-static void mon_row(int x, int y, int pal, mon_t *m, int long_form) {
-    char name[12], lv[6];
-    if (!mon_present(m)) { putn(x, y, PAL_DIM, "-", long_form ? 28 : 14); return; }
-    if (!m->checksum_ok) { putn(x, y, PAL_WARN, "(bad record)", long_form ? 28 : 14); return; }
-    name_of(m, name);
-    putn(x, y, pal, name, 11);
-    fmt_u(lv, (uint32_t)mon_level_of(m), 3);
-    if (long_form) {
-        char sp[12];
-        romdata_species_name(&s_rd, mon_species(m), sp);
-        putn(x + 11, y, pal, mon_is_egg(m) ? "Egg" : sp, 11);
-        putn(x + 22, y, pal, "Lv", 2);
-        put(x + 24, y, pal, lv);
-    } else {
-        put(x + 11, y, pal, lv);
-    }
+/* Is it shiny: (TID ^ SID ^ PID high ^ PID low) < 8. */
+static int mon_shiny(mon_t *m) {
+    const uint32_t pid = mon_pid(m), id = mon_otid(m);
+    return ((id & 0xFFFF) ^ (id >> 16) ^ (pid & 0xFFFF) ^ (pid >> 16)) < 8;
+}
+
+/* ---- icons --------------------------------------------------------------- */
+
+/* The cartridge's icon palettes go in OBJ banks 0..5 once; an item's in 8. */
+static void icons_init(void) {
+    for (int k = 0; k < 6; k++) icon_palette(k, romdata_icon_palette_n(&s_rd, k));
+}
+
+/* A Pokemon's icon (frame 0), as sprite n from slot n, its top left at x, y. */
+static void show_mon_icon(int n, int x, int y, mon_t *m) {
+    const uint16_t sp = mon_is_egg(m) ? 412 : mon_species(m);
+    const uint8_t *t = romdata_mon_icon(&s_rd, sp);
+    const int bank = romdata_mon_icon_palette_index(&s_rd, sp);
+    if (!t || bank < 0) return;
+    icon_tiles(n, t);
+    icon_show(n, x, y, n, bank);
+}
+
+static void show_item_icon(int n, int x, int y, uint16_t item) {
+    static uint8_t tiles[288];
+    uint16_t pal[16];
+    if (!item || romdata_item_icon(&s_rd, item, tiles, pal)) return;
+    icon_palette(8, pal);
+    icon_tiles_24(n, tiles);
+    icon_show(n, x, y, n, 8);
 }
 
 /* ---- loading and writing ------------------------------------------------- */
@@ -118,6 +146,18 @@ static void load_or_fail(void) {
     if (r) fail("The save could not be read.", 0);
     s_dirty = 0;
     g_status.magic = 0x42474B50;          /* "PKGB" */
+}
+
+static int confirm(const char *q) {
+    g_status.screen = SCR_CONFIRM;
+    header("Confirm");
+    put(1, 6, PAL_TEXT, q);
+    footer("A: yes   B: no");
+    for (;;) {
+        const int k = wait_key();
+        if (k & KEY_A) return 1;
+        if (k & KEY_B) return 0;
+    }
 }
 
 static void write_save(void) {
@@ -149,10 +189,7 @@ static void write_save(void) {
     while (!(wait_key() & (KEY_A | KEY_B))) {}
 }
 
-/* ---- one Pokemon --------------------------------------------------------- */
-
-enum { ROW_NAME, ROW_LEVEL, ROW_ITEM, ROW_MOVE1, ROW_MOVE4 = ROW_MOVE1 + 3, ROW_IV, ROW_EV, ROWS };
-static const char *const stat_names[6] = {"HP", "Atk", "Def", "Spe", "SpA", "SpD"};
+/* ---- names and raw fields --------------------------------------------------- */
 
 /* Edit len game characters (a nickname: 10; a trainer's name: 7). */
 static int name_editor(uint8_t *name, int len, const char *title) {
@@ -244,166 +281,156 @@ static int field_screen(mon_t *m) {
     }
 }
 
+/* ---- the Pokemon editor: PKHeX's tabs ------------------------------------------ */
+
+/* A tab's rows: a field of src/fields.c by its index, or one of these. */
+enum { R_LEVEL = -1, R_STAT0 = -10, R_END = -99 };   /* R_STAT0 - s: a computed stat */
+static const char *const tab_names[5] = {"Main", "Met", "Stats", "Moves", "OT/Misc"};
+static const int8_t tab_main[] = {R_LEVEL, 0, 1, 2, 6, 4, 3, 5, 7, 8, 9, 10, 11, R_END};
+static const int8_t tab_met[] = {15, 16, 17, 18, 19, R_END};
+static const int8_t tab_stats[] = {20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31,
+                                   R_STAT0, R_STAT0 - 1, R_STAT0 - 2, R_STAT0 - 3, R_STAT0 - 4, R_STAT0 - 5,
+                                   32, 33, 34, 35, 36, 37, R_END};
+static const int8_t tab_moves[] = {38, 42, 46, 39, 43, 47, 40, 44, 48, 41, 45, 49, R_END};
+static const int8_t tab_ot[] = {50, 51, 52, 53, 54, 55, 56, 57, 58, 59, 60, 61, 62, 63, 64, 65, 66, 67, 68,
+                                69, 70, 71, 72, 73, 74, R_END};
+static const int8_t *const tab_rows[5] = {tab_main, tab_met, tab_stats, tab_moves, tab_ot};
+static const char *const stat_names[6] = {"Max HP", "Attack", "Defense", "Speed", "Sp. Atk", "Sp. Def"};
+
+static int rows_in(int tab, int party) {
+    int n = 0;
+    while (tab_rows[tab][n] != R_END) n++;
+    if (!party && tab == 2) n -= 6;                 /* a box record keeps no stats */
+    return n;
+}
+
+static int row_at(int tab, int i, int party) {
+    int r = tab_rows[tab][i];
+    if (!party && tab == 2 && i >= 12) r = tab_rows[tab][i + 6];
+    return r;
+}
+
+/* A field's value as the editor shows it. */
+static void field_text(const field_t *f, mon_t *m, char *v) {
+    const uint32_t x = field_get(f, m->b);
+    switch (f->kind) {
+    case FK_TEXT: g3_decode(m->b + f->off, f->size, v); break;
+    case FK_BOOL: v[0] = x ? 'Y' : 'N'; v[1] = x ? 'e' : 'o'; v[2] = x ? 's' : 0; v[3] = 0; break;
+    case FK_HEX: fmt_hex(v, x, f->bits ? (f->bits + 3) / 4 : f->size * 2); break;
+    case FK_NATURE: { const char *nm = nature_names[mon_pid(m) % 25]; int k = 0; while (nm[k] && k < 20) { v[k] = nm[k]; k++; } v[k] = 0; break; }
+    case FK_SPECIES: romdata_species_name(&s_rd, (uint16_t)x, v); break;
+    case FK_MOVE: romdata_move_name(&s_rd, (uint16_t)x, v); break;
+    case FK_ITEM: romdata_item_name(&s_rd, (uint16_t)x, v); break;
+    default: fmt_u(v, x, 1); break;
+    }
+}
+
+/* What the game would object to in a row, or 0 (the editor allows it). */
+static const char *row_warning(mon_t *m, int r, int have_stats) {
+    if (mon_is_egg(m)) return "An egg: edits may break it";
+    if (r == 6 && romdata_item_is_mail(mon_item(m))) return "Mail: its letter is not here";
+    if (r == 6 && !romdata_item_holdable(&s_rd, mon_item(m))) return "The game would not give this";
+    if (r >= 38 && r <= 41) return edit_move_issue(m, r - 38);
+    if ((r == 1 || r == 50) && (s_code[3] == 'J' || edit_name_is_japanese(m))) return "Japanese: written in Western";
+    if (r >= 26 && r <= 31 && mon_ev_total(m) > EV_TOTAL_MAX) return "EVs over 510 in all";
+    if (r == R_LEVEL && !have_stats) return "No base stats: level fixed";
+    return 0;
+}
+
+static void draw_editor(mon_t *m, int party, int tab, int row, int top) {
+    char nm[12], sp[12];
+    header(party ? "Party Pokemon" : "Box Pokemon");
+    show_mon_icon(0, 0, 8, m);
+    name_of(m, nm);
+    romdata_species_name(&s_rd, mon_species(m), sp);
+    put(5, 1, PAL_TEXT, nm);
+    put(5, 2, PAL_DIM, mon_is_egg(m) ? "Egg" : sp);
+    fmt_u(buf, (uint32_t)mon_level_of(m), 1);
+    put(5, 3, PAL_DIM, "Lv");
+    put(8, 3, PAL_TEXT, buf);
+    if (mon_shiny(m)) put(12, 3, PAL_WARN, "Shiny");
+    put(17, 1, PAL_DIM, nature_names[mon_nature(m)]);
+    if (mon_item(m)) show_item_icon(1, 208, 8, mon_item(m));
+    /* the tab strip */
+    static const uint8_t tab_w[5] = {5, 4, 6, 6, 9};   /* 30 cells in all */
+    for (int t = 0, x = 0; t < 5; t++) {
+        const int w = tab_w[t];
+        putn(x, 5, t == tab ? PAL_TAB : PAL_TABOFF, tab_names[t], w);
+        x += w;
+    }
+    const int n = rows_in(tab, party);
+    for (int i = 0; i < 12 && top + i < n; i++) {
+        const int r = row_at(tab, top + i, party), y = 6 + i;
+        const int sel = top + i == row;
+        char v[24];
+        const char *label;
+        if (r == R_LEVEL) { label = "Level"; fmt_u(v, (uint32_t)mon_level_of(m), 1); }
+        else if (r <= R_STAT0) { label = stat_names[R_STAT0 - r]; fmt_u(v, mon_stat(m, R_STAT0 - r), 1); }
+        else { label = pk3_fields[r].name; field_text(&pk3_fields[r], m, v); }
+        putn(0, y, sel ? PAL_SEL : PAL_TEXT, label, 13);
+        putn(13, y, sel ? PAL_SEL : (r <= R_STAT0 ? PAL_TEXT : PAL_FIELD), v, 17);
+    }
+}
+
 /* Show and edit one Pokemon; src is its record in the save buffer. */
 static void mon_screen(uint8_t *src, int party) {
     mon_t m;
     mon_load(&m, src, party);
     if (!mon_present(&m) || !m.checksum_ok) return;
     species_stats_t sp;
-    const int have_stats = romdata_species_stats(&s_rd, mon_species(&m), &sp);
-    /* Everything is editable, eggs and Japanese names included; the warning
-     * line says what the game would not expect (an egg's level and moves mean
-     * something else to it; Japanese names use another character set). */
-    const int egg = mon_is_egg(&m);
-    /* Anything may be edited, as in PKHeX: what the game would not allow is
-     * said on the warning line, not refused. */
-    const int jp_name = s_code[3] == 'J' || edit_name_is_japanese(&m);
-    int row = 0, col = 0, changed = 0;
+    int have_stats = romdata_species_stats(&s_rd, mon_species(&m), &sp);
+    int tab = 0, row = 0, top = 0, changed = 0;
     for (;;) {
+        const int n = rows_in(tab, party);
+        if (row >= n) row = n - 1;
+        if (row < top) top = row;
+        if (row >= top + 12) top = row - 11;
         g_status.screen = SCR_MON;
-        char name[12], spn[12];
-        name_of(&m, name);
-        romdata_species_name(&s_rd, mon_species(&m), spn);
-        header(party ? "Party Pokemon" : "Box Pokemon");
-        put(1, 1, PAL_TEXT, mon_is_egg(&m) ? "Egg" : spn);
-        fmt_u(buf, mon_species(&m), 1);
-        put(13, 1, PAL_DIM, "#");
-        put(14, 1, PAL_DIM, buf);
-        if (edit_name_is_japanese(&m)) { buf[0] = '('; buf[1] = 'J'; buf[2] = 'P'; buf[3] = ')'; buf[4] = 0; }
-        else g3_decode(mon_ot_name(&m), 7, buf);
-        put(1, 2, PAL_DIM, "OT");
-        put(4, 2, PAL_TEXT, buf);
-        put(12, 2, PAL_DIM, "ID");
-        fmt_u(buf, mon_otid(&m) & 0xFFFF, 5);
-        put(15, 2, PAL_TEXT, buf);
-        put(21, 2, PAL_TEXT, nature_names[mon_nature(&m)]);
-
-        const int y0 = 4;
-        for (int r = 0; r < ROWS; r++) {
-            const int y = y0 + r + (r >= ROW_IV ? 1 : 0);
-            const int pal = r == row ? PAL_SEL : PAL_TEXT;
-            switch (r) {
-            case ROW_NAME: putn(0, y, pal, " Name", 8); putn(8, y, pal, name, 22); break;
-            case ROW_LEVEL: {
-                putn(0, y, pal, " Level", 8);
-                fmt_u(buf, (uint32_t)mon_level_of(&m), 3);
-                putn(8, y, pal, buf, 5);
-                put(13, y, pal, "Exp");
-                fmt_u(buf, mon_exp(&m), 7);
-                putn(17, y, pal, buf, 13);
-                break;
-            }
-            case ROW_ITEM: {
-                char it[16];
-                romdata_item_name(&s_rd, mon_item(&m), it);
-                putn(0, y, pal, " Item", 8);
-                putn(8, y, pal, it, 22);
-                break;
-            }
-            case ROW_IV: case ROW_EV: {
-                putn(0, y, pal, r == ROW_IV ? " IV" : " EV", 5);
-                for (int s = 0; s < 6; s++) {
-                    fmt_u(buf, r == ROW_IV ? mon_iv(&m, s) : mon_ev(&m, s), 3);
-                    putn(5 + s * 4, y, (r == row && s == col) ? PAL_SEL : PAL_TEXT, buf, 4);
-                }
-                break;
-            }
-            default: {
-                const int k = r - ROW_MOVE1;
-                char mv[14];
-                romdata_move_name(&s_rd, mon_move(&m, k), mv);
-                buf[0] = ' '; buf[1] = 'M'; buf[2] = 'o'; buf[3] = 'v'; buf[4] = 'e'; buf[5] = ' ';
-                buf[6] = (char)('1' + k); buf[7] = 0;
-                putn(0, y, pal, buf, 8);
-                putn(8, y, pal, mv, 14);
-                if (mon_move(&m, k)) {
-                    fmt_u(buf, mon_pp(&m, k), 2);
-                    putn(22, y, pal, "PP", 3);
-                    putn(25, y, pal, buf, 5);
-                } else {
-                    putn(22, y, pal, "", 8);
-                }
-            }
-            }
-        }
-        /* the stat names over the IV and EV columns, and the stats */
-        const int yh = y0 + ROW_IV;
-        for (int s = 0; s < 6; s++) put(6 + s * 4, yh, PAL_DIM, stat_names[s]);
-        fmt_u(buf, (uint32_t)mon_ev_total(&m), 3);
-        put(1, y0 + ROWS + 1, PAL_DIM, "EV total");
-        put(10, y0 + ROWS + 1, PAL_TEXT, buf);
-        put(13, y0 + ROWS + 1, PAL_DIM, "/510");
-        if (party) {
-            put(1, y0 + ROWS + 2, PAL_DIM, "Stat");
-            for (int s = 0; s < 6; s++) {
-                fmt_u(buf, mon_stat(&m, s), 3);
-                put(5 + s * 4, y0 + ROWS + 2, PAL_TEXT, buf);
-            }
-        }
-        footer(row >= ROW_IV ? "<>:1 LR:10 A:stat SEL:all" : row == ROW_NAME ? "A:name  SEL:all fields  B:done"
-                                                                      : "<>:1 L/R:10 SEL:all B:done");
-        {
-            const char *warn = 0;
-            if (egg) warn = "An egg: edits may break it";
-            else if (row == ROW_ITEM && romdata_item_is_mail(mon_item(&m))) warn = "Mail: its letter is not here";
-            else if (row == ROW_ITEM && !romdata_item_holdable(&s_rd, mon_item(&m))) warn = "The game would not give this";
-            else if (row >= ROW_MOVE1 && row <= ROW_MOVE4) warn = edit_move_issue(&m, row - ROW_MOVE1);
-            else if (row == ROW_NAME && jp_name) warn = "Japanese: written in Western";
-            else if (!have_stats) warn = "No base stats: level fixed";
-            if (warn) put(0, 18, PAL_WARN, warn);
-        }
-
+        g_status.etab = (uint32_t)tab;
+        g_status.erow = (uint32_t)row;
+        draw_editor(&m, party, tab, row, top);
+        const int r = row_at(tab, row, party);
+        const char *w = row_warning(&m, r, have_stats);
+        if (w) put(0, 18, PAL_WARN, w);
+        footer(r >= 0 && pk3_fields[r].kind == FK_TEXT ? "A:edit LR:tab SEL:all B:done"
+                                                         : "<>:1 A+<>:10 LR:tab SEL:all");
         const int k = wait_key();
         if (k & KEY_B) break;
-        if (k & KEY_UP) row = (row + ROWS - 1) % ROWS;
-        if (k & KEY_DOWN) row = (row + 1) % ROWS;
+        if (k & KEY_R) { tab = (tab + 1) % 5; row = top = 0; continue; }
+        if (k & KEY_L) { tab = (tab + 4) % 5; row = top = 0; continue; }
+        if (k & KEY_UP) row = (row + n - 1) % n;
+        if (k & KEY_DOWN) row = (row + 1) % n;
+        if (k & KEY_SELECT) {                         /* every field, raw */
+            if (field_screen(&m)) changed = 1;
+            have_stats = romdata_species_stats(&s_rd, mon_species(&m), &sp);
+            continue;
+        }
+        if ((k & KEY_A) && r >= 0 && pk3_fields[r].kind == FK_TEXT) {
+            uint8_t nm[16];
+            const field_t *f = &pk3_fields[r];
+            mem_copy(nm, m.b + f->off, f->size);
+            if (name_editor(nm, f->size, f->name)) { mem_copy(m.b + f->off, nm, f->size); changed = 1; }
+            continue;
+        }
         int d = 0;
         if (k & KEY_RIGHT) d = 1;
         if (k & KEY_LEFT) d = -1;
-        if (k & KEY_R) d = 10;
-        if (k & KEY_L) d = -10;
-        if ((k & KEY_A) && row >= ROW_IV) col = (col + 1) % 6;
-        if (k & KEY_SELECT) {                         /* every field, raw */
-            if (field_screen(&m)) changed = 1;
-            continue;
+        if (keys_held() & KEY_A) d *= 10;             /* A held: by ten */
+        if (!d || r <= R_STAT0) continue;
+        if (r == R_LEVEL) {
+            if (have_stats) edit_set_level(&m, &sp, mon_level_of(&m) + d);
+        } else if (r >= 38 && r <= 41) {               /* a move: with its base PP, no PP Ups */
+            const int n2 = RD_MOVES_MAX + 1;
+            const uint16_t v = (uint16_t)((((int)mon_move(&m, r - 38) + d) % n2 + n2) % n2);
+            edit_set_move(&m, r - 38, v, romdata_move_pp(&s_rd, v));
+        } else if (pk3_fields[r].kind == FK_NATURE) {
+            field_step(&pk3_fields[3], m.b, d);        /* the nature lives in the PID */
+        } else {
+            field_step(&pk3_fields[r], m.b, d);
         }
-        if ((k & KEY_A) && row == ROW_NAME) {
-            uint8_t nm[10];
-            mem_copy(nm, mon_nickname(&m), 10);
-            if (name_editor(nm, 10, "Nickname")) { edit_set_nickname(&m, nm); changed = 1; }
-        }
-        if (!d) continue;
-        switch (row) {
-        case ROW_NAME: break;
-        case ROW_LEVEL:
-            if (have_stats) { edit_set_level(&m, &sp, mon_level_of(&m) + d); changed = 1; }
-            break;
-        case ROW_ITEM: {
-            /* any item number, through the game's last (or any u16 without
-             * a table); the warning line says what the game would refuse */
-            const int n = s_rd.items_max ? s_rd.items_max + 1 : 65536;
-            mon_set_item(&m, (uint16_t)((((int)mon_item(&m) + d) % n + n) % n));
-            changed = 1;
-            break;
-        }
-        case ROW_IV:
-            edit_set_iv(&m, col, mon_iv(&m, col) + d);
-            changed = 1;
-            break;
-        case ROW_EV:
-            edit_set_ev(&m, col, mon_ev(&m, col) + d);
-            changed = 1;
-            break;
-        default: {
-            const int slot = row - ROW_MOVE1;
-            /* any move 0..354; duplicates and Struggle are warned of (edit.h) */
-            const int n = RD_MOVES_MAX + 1;
-            const uint16_t v = (uint16_t)((((int)mon_move(&m, slot) + d) % n + n) % n);
-            edit_set_move(&m, slot, v, romdata_move_pp(&s_rd, v));
-            changed = 1;
-        }
-        }
-        if (have_stats) edit_refresh(&m, &sp);
+        changed = 1;
+        have_stats = romdata_species_stats(&s_rd, mon_species(&m), &sp);
+        if (have_stats) edit_refresh(&m, &sp);         /* as PKHeX: stats follow */
     }
     if (changed) {
         edit_compact_moves(&m);                       /* no empty slot before a used one */
@@ -412,121 +439,151 @@ static void mon_screen(uint8_t *src, int party) {
     }
 }
 
-/* ---- lists ------------------------------------------------------------- */
+/* ---- Home: Box, Party, SAV ---------------------------------------------------- */
 
-static void party_screen(void) {
-    int sel = 0;
-    for (;;) {
-        g_status.screen = SCR_PARTY;
-        header("Party");
-        const int n = g3_party_count(&s_save);
-        for (int k = 0; k < 6; k++) {
-            mon_t m;
-            mon_load(&m, g3_party_mon(&s_save, k), 1);
-            if (k >= n) { putn(1, 2 + 2 * k, PAL_DIM, "-", 28); continue; }
-            mon_row(1, 2 + 2 * k, k == sel ? PAL_SEL : PAL_TEXT, &m, 1);
-            if (k == sel) put(0, 2 + 2 * k, PAL_SEL, "\x84");
-        }
-        footer("A: view and edit   B: back");
-        const int k = wait_key();
-        if (k & KEY_B) return;
-        if ((k & KEY_DOWN) && sel + 1 < n) sel++;
-        if ((k & KEY_UP) && sel > 0) sel--;
-        if ((k & KEY_A) && sel < n) mon_screen(g3_party_mon(&s_save, sel), 1);
-    }
+static void tabs_home(int tab) {
+    static const char *const names[3] = {"Box", "Party", "SAV"};
+    fill(0, 0, 30, 1, PAL_TABOFF);
+    for (int t = 0; t < 3; t++) putn(t * 7, 0, t == tab ? PAL_TAB : PAL_TABOFF, names[t], 7);
+    if (s_dirty) put(23, 0, PAL_WARN, "edited");
 }
 
-static void box_screen(void) {
-    int box = g3_current_box(&s_save), sel = 0;
-    for (;;) {
-        g_status.screen = SCR_BOX;
-        char nm[10];
-        g3_decode(g3_box_name(&s_save, box), 8, nm);
-        header("");
-        put(0, 0, PAL_HEAD, "L");
-        fmt_u(buf, (uint32_t)box + 1, 2);
-        put(2, 0, PAL_HEAD, "Box");
-        put(6, 0, PAL_HEAD, buf);
-        put(9, 0, PAL_HEAD, nm);
-        put(29, 0, PAL_HEAD, "R");
-        for (int k = 0; k < G3_BOX_SLOTS; k++) {
-            mon_t m;
-            mon_load(&m, g3_box_mon(&s_save, box, k), 0);
-            const int x = (k % 2) * 15, y = 2 + k / 2;
-            mon_row(x + 1, y, k == sel ? PAL_SEL : PAL_TEXT, &m, 0);
-        }
-        footer("A: view and edit   B: back");
-        const int k = wait_key();
-        if (k & KEY_B) return;
-        if (k & KEY_R) box = (box + 1) % G3_BOXES;
-        if (k & KEY_L) box = (box + G3_BOXES - 1) % G3_BOXES;
-        if ((k & KEY_RIGHT) && sel % 2 == 0) sel++;
-        if ((k & KEY_LEFT) && sel % 2 == 1) sel--;
-        if ((k & KEY_DOWN) && sel + 2 < G3_BOX_SLOTS) sel += 2;
-        if ((k & KEY_UP) && sel >= 2) sel -= 2;
-        if (k & KEY_A) mon_screen(g3_box_mon(&s_save, box, sel), 0);
-    }
+/* The summary of a slot under the grid, as PKHeX's tooltip. */
+static void slot_summary(mon_t *m, int y) {
+    char nm[12], sp[12];
+    if (!mon_present(m)) { putn(0, y, PAL_DIM, "(empty)", 30); return; }
+    if (!m->checksum_ok) { putn(0, y, PAL_WARN, "(bad record)", 30); return; }
+    name_of(m, nm);
+    romdata_species_name(&s_rd, mon_species(m), sp);
+    putn(0, y, PAL_TEXT, nm, 11);
+    putn(11, y, PAL_DIM, mon_is_egg(m) ? "Egg" : sp, 11);
+    fmt_u(buf, (uint32_t)mon_level_of(m), 3);
+    put(22, y, PAL_DIM, "Lv");
+    put(25, y, PAL_TEXT, buf);
+    if (mon_shiny(m)) put(29, y, PAL_WARN, "*");
 }
 
-/* ---- the trainer and the menu --------------------------------------------- */
-
-static int confirm(const char *q) {
-    g_status.screen = SCR_CONFIRM;
-    header("Confirm");
-    put(1, 6, PAL_TEXT, q);
-    footer("A: yes   B: no");
-    for (;;) {
-        const int k = wait_key();
-        if (k & KEY_A) return 1;
-        if (k & KEY_B) return 0;
+static void draw_box(int box, int sel) {
+    char nm[10];
+    cls();
+    tabs_home(0);
+    g3_decode(g3_box_name(&s_save, box), 8, nm);
+    fill(0, 1, 30, 1, PAL_HEAD);
+    put(0, 1, PAL_HEAD, "<");
+    fmt_u(buf, (uint32_t)box + 1, 2);
+    put(3, 1, PAL_HEAD, "Box");
+    put(7, 1, PAL_HEAD, buf);
+    put(10, 1, PAL_HEAD, nm);
+    put(29, 1, PAL_HEAD, ">");
+    for (int k = 0; k < G3_BOX_SLOTS; k++) {
+        const int c = k % 6, r = k / 6;
+        fill(c * 5, 2 + r * 3, 5, 3, k == sel ? PAL_SEL : ((c + r) & 1 ? PAL_CELL : PAL_TEXT));
+        mon_t m;
+        mon_load(&m, g3_box_mon(&s_save, box, k), 0);
+        if (mon_present(&m)) show_mon_icon(2 + k, c * 40 + 4, (2 + r * 3) * 8 - 8, &m);
     }
+    mon_t m;
+    mon_load(&m, g3_box_mon(&s_save, box, sel), 0);
+    slot_summary(&m, 17);
+    footer("A:open LR:box SEL:tab");
 }
 
-static void main_screen(void) {
-    static const char *const items[] = {"Party", "Boxes", "Write to cartridge", "Undo all edits"};
-    int sel = 0;
+static void draw_party(int sel) {
+    cls();
+    tabs_home(1);
+    const int n = g3_party_count(&s_save);
+    for (int k = 0; k < 6; k++) {
+        const int c = k % 2, r = k / 2, x = c * 15, y = 2 + r * 5;
+        fill(x, y, 15, 5, k == sel ? PAL_SEL : PAL_CELL);
+        if (k >= n) continue;
+        mon_t m;
+        mon_load(&m, g3_party_mon(&s_save, k), 1);
+        char nm[12];
+        name_of(&m, nm);
+        show_mon_icon(2 + k, x * 8, y * 8 + 4, &m);
+        putn(x + 5, y + 1, k == sel ? PAL_SEL : PAL_CELL, nm, 10);
+        fmt_u(buf, mon_level(&m), 1);
+        put(x + 5, y + 3, k == sel ? PAL_SEL : PAL_CELL, "Lv");
+        put(x + 8, y + 3, k == sel ? PAL_SEL : PAL_CELL, buf);
+        fmt_u(buf, mon_hp(&m), 1);
+        put(x + 11, y + 3, k == sel ? PAL_SEL : PAL_CELL, buf);
+    }
+    mon_t m;
+    mon_load(&m, g3_party_mon(&s_save, sel), 1);
+    if (sel < n) slot_summary(&m, 17);
+    footer("A:open  SEL:tab");
+}
+
+static const char *const sav_items[] = {"Write to cartridge", "Undo all edits"};
+#define SAV_ITEMS 2
+
+static void draw_sav(int sel) {
+    cls();
+    tabs_home(2);
+    char t[13];
+    for (int k = 0; k < 12; k++) t[k] = (char)ROM[0xA0 + k];
+    t[12] = 0;
+    uint8_t *sb2 = g3_sb2(&s_save);
+    put(1, 2, PAL_DIM, "Game");
+    put(9, 2, PAL_TEXT, t);
+    put(22, 2, PAL_TEXT, s_code);
+    g3_decode(sb2, 7, buf);
+    put(1, 3, PAL_DIM, "Trainer");
+    put(9, 3, PAL_TEXT, buf);
+    put(17, 3, PAL_TEXT, sb2[8] ? "\x81" : "\x80");
+    put(1, 4, PAL_DIM, "TID/SID");
+    fmt_u(buf, (uint32_t)(sb2[0xA] | sb2[0xB] << 8), 5);
+    put(9, 4, PAL_TEXT, buf);
+    fmt_u(buf, (uint32_t)(sb2[0xC] | sb2[0xD] << 8), 5);
+    put(15, 4, PAL_TEXT, buf);
+    put(1, 5, PAL_DIM, "Save");
+    put(9, 5, PAL_TEXT, "slot");
+    fmt_u(buf, (uint32_t)s_save.slot, 1);
+    put(14, 5, PAL_TEXT, buf);
+    put(16, 5, PAL_TEXT, "count");
+    fmt_u(buf, s_save.counter, 1);
+    put(22, 5, PAL_TEXT, buf);
+    put(1, 6, PAL_DIM, "Flash");
+    fmt_hex(buf, g_status.chip_id, 4);
+    put(9, 6, PAL_TEXT, buf);
+    put(14, 6, s_rd.species_names ? PAL_DIM : PAL_WARN, s_rd.species_names ? "names: ROM" : "no names");
+    for (int k = 0; k < SAV_ITEMS; k++) putn(1, 9 + 2 * k, k == sel ? PAL_SEL : PAL_FIELD, sav_items[k], 28);
+    footer(s_dirty ? "Edits are not written yet." : "A:choose  SEL:tab");
+}
+
+static void home(void) {
+    int tab = 0, box = g3_current_box(&s_save), bsel = 0, psel = 0, ssel = 0;
     for (;;) {
-        g_status.screen = SCR_MAIN;
-        header("PKHeX GBA: save editor");
-        char t[13];
-        for (int k = 0; k < 12; k++) t[k] = (char)ROM[0xA0 + k];
-        t[12] = 0;
-        put(1, 2, PAL_DIM, "Game");
-        put(7, 2, PAL_TEXT, t);
-        put(20, 2, PAL_TEXT, s_code);
-        uint8_t *sb2 = g3_sb2(&s_save);
-        g3_decode(sb2, 7, buf);
-        put(1, 3, PAL_DIM, "OT");
-        put(7, 3, PAL_TEXT, buf);
-        put(15, 3, PAL_TEXT, sb2[8] ? "\x81" : "\x80");
-        put(17, 3, PAL_DIM, "ID");
-        fmt_u(buf, (uint32_t)(sb2[0xA] | sb2[0xB] << 8), 5);
-        put(20, 3, PAL_TEXT, buf);
-        put(1, 4, PAL_DIM, "Save");
-        put(7, 4, PAL_TEXT, "slot");
-        fmt_u(buf, (uint32_t)s_save.slot, 1);
-        put(12, 4, PAL_TEXT, buf);
-        put(14, 4, PAL_TEXT, "count");
-        fmt_u(buf, s_save.counter, 1);
-        put(20, 4, PAL_TEXT, buf);
-        put(1, 5, PAL_DIM, "Flash");
-        fmt_hex(buf, g_status.chip_id, 4);
-        put(7, 5, PAL_TEXT, buf);
-        if (s_rd.species_names) put(12, 5, PAL_DIM, "names from the ROM");
-        else put(12, 5, PAL_WARN, "no names found");
-        for (unsigned k = 0; k < sizeof items / sizeof items[0]; k++) {
-            putn(2, 8 + 2 * (int)k, k == (unsigned)sel ? PAL_SEL : PAL_TEXT, items[k], 24);
-            if (k == (unsigned)sel) put(1, 8 + 2 * (int)k, PAL_SEL, "\x84");
-        }
-        footer(s_dirty ? "Edits are not written yet." : "A: choose");
+        g_status.screen = SCR_HOME;
+        g_status.tab = (uint32_t)tab;
+        g_status.box = (uint32_t)box;
+        g_status.cursor = (uint32_t)(tab == 0 ? bsel : tab == 1 ? psel : ssel);
+        if (tab == 0) draw_box(box, bsel);
+        else if (tab == 1) draw_party(psel);
+        else draw_sav(ssel);
         const int k = wait_key();
-        if ((k & KEY_DOWN) && sel < 3) sel++;
-        if ((k & KEY_UP) && sel > 0) sel--;
-        if (!(k & KEY_A)) continue;
-        if (sel == 0) party_screen();
-        if (sel == 1) box_screen();
-        if (sel == 2 && confirm("Write the save to the game?")) write_save();
-        if (sel == 3 && s_dirty && confirm("Undo every edit?")) load_or_fail();
+        if (k & KEY_SELECT) { tab = (tab + 1) % 3; continue; }
+        if (tab == 0) {
+            if (k & KEY_R) box = (box + 1) % G3_BOXES;
+            if (k & KEY_L) box = (box + G3_BOXES - 1) % G3_BOXES;
+            if (k & KEY_RIGHT) bsel = bsel % 6 == 5 ? bsel - 5 : bsel + 1;
+            if (k & KEY_LEFT) bsel = bsel % 6 == 0 ? bsel + 5 : bsel - 1;
+            if (k & KEY_DOWN) bsel = (bsel + 6) % G3_BOX_SLOTS;
+            if (k & KEY_UP) bsel = (bsel + G3_BOX_SLOTS - 6) % G3_BOX_SLOTS;
+            if (k & KEY_A) mon_screen(g3_box_mon(&s_save, box, bsel), 0);
+        } else if (tab == 1) {
+            const int n = g3_party_count(&s_save);
+            if (k & KEY_RIGHT) psel ^= 1;
+            if (k & KEY_LEFT) psel ^= 1;
+            if (k & KEY_DOWN) psel = (psel + 2) % 6;
+            if (k & KEY_UP) psel = (psel + 4) % 6;
+            if ((k & KEY_A) && psel < n) mon_screen(g3_party_mon(&s_save, psel), 1);
+        } else {
+            if (k & KEY_DOWN) ssel = (ssel + 1) % SAV_ITEMS;
+            if (k & KEY_UP) ssel = (ssel + SAV_ITEMS - 1) % SAV_ITEMS;
+            if ((k & KEY_A) && ssel == 0 && confirm("Write the save to the game?")) write_save();
+            if ((k & KEY_A) && ssel == 1 && s_dirty && confirm("Undo every edit?")) load_or_fail();
+        }
     }
 }
 
@@ -545,7 +602,8 @@ int main(void) {
     if (flash_chip_size(g_status.chip_id) != 0x20000)
         fail("The save chip is not a known", "128 KB flash.");
     g_status.tables = (uint32_t)romdata_find(&s_rd, ROM, ROM_SCAN);
+    icons_init();
     load_or_fail();
-    main_screen();
+    home();
     return 0;
 }
