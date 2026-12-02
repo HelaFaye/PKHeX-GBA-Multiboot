@@ -72,5 +72,6 @@ The current tree is a C#/.NET PKHeX save-editor fork, despite the repository nam
 - Run the relevant .NET build and test projects, plus platform-specific UI checks where applicable. Keep localization/resource changes consistent across supported frontends.
 
 ## Upstream/dependency scope
+Verified GitHub fork metadata: parent repository is `kwsch/PKHeX`.
 
 The current source is a PKHeX/.NET tree despite the repository name. Verify actual parent and project identity before assuming it is multiboot firmware; review PKHeX upstream and the .NET/GUI dependency graph.
