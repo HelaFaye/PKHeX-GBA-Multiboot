@@ -44,9 +44,9 @@ test: build/test_core build/test_flash build/test_fields
 	./build/test_flash
 	./build/test_fields
 
-build/test_sav: test/test_sav.c src/sav3.c src/fields.c src/g3save.c src/g3text.c src/mem.c src/*.h | build
+build/test_sav: test/test_sav.c src/sav3.c src/fields.c src/g3save.c src/g3text.c src/mon.c src/mem.c src/*.h | build
 	$(HOSTCC) -std=gnu11 -O1 -g -Wall -Wextra -fsanitize=address,undefined -o $@ \
-	    test/test_sav.c src/sav3.c src/fields.c src/g3save.c src/g3text.c src/mem.c
+	    test/test_sav.c src/sav3.c src/fields.c src/g3save.c src/g3text.c src/mon.c src/mem.c
 
 # The trainer and bag editors on a blank Emerald save PKHeX makes, the result
 # read back by PKHeX (no ROM needed)

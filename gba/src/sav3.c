@@ -49,6 +49,36 @@ const sfield_t sav3e_trainer[] = {
 };
 const int sav3e_trainer_count = sizeof sav3e_trainer / sizeof sav3e_trainer[0];
 
+const sfield_t sav3e_misc[] = {
+    T("Roamer species", SB_LARGE, 0x31DC + 8, 2, FK_SPECIES, 0),
+    T("Roamer active", SB_LARGE, 0x31DC + 0x13, 1, FK_NUM, 0),
+    T("Roamer level", SB_LARGE, 0x31DC + 12, 1, FK_NUM, 0),
+    T("Roamer HP", SB_LARGE, 0x31DC + 10, 2, FK_NUM, 0),
+    T("Roamer status", SB_LARGE, 0x31DC + 0x0D, 1, FK_HEX, 0),
+    T("Roamer PID", SB_LARGE, 0x31DC + 4, 4, FK_HEX, 0),
+    T("Roamer IVs", SB_LARGE, 0x31DC + 0, 4, FK_HEX, 0),
+    T("Roamer Cool", SB_LARGE, 0x31DC + 0x0E, 1, FK_NUM, 0),
+    T("Roamer Beauty", SB_LARGE, 0x31DC + 0x0F, 1, FK_NUM, 0),
+    T("Roamer Cute", SB_LARGE, 0x31DC + 0x10, 1, FK_NUM, 0),
+    T("Roamer Smart", SB_LARGE, 0x31DC + 0x11, 1, FK_NUM, 0),
+    T("Roamer Tough", SB_LARGE, 0x31DC + 0x12, 1, FK_NUM, 0),
+    T("Clock start day", SB_SMALL, 0x98, 2, FK_NUM, 0),
+    T("Clock start hour", SB_SMALL, 0x9A, 1, FK_NUM, 0),
+    T("Clock start min", SB_SMALL, 0x9B, 1, FK_NUM, 0),
+    T("Clock start sec", SB_SMALL, 0x9C, 1, FK_NUM, 0),
+    T("Clock run days", SB_SMALL, 0xA0, 2, FK_NUM, 0),
+    T("Clock run hours", SB_SMALL, 0xA2, 1, FK_NUM, 0),
+    T("Clock run mins", SB_SMALL, 0xA3, 1, FK_NUM, 0),
+    T("Clock run secs", SB_SMALL, 0xA4, 1, FK_NUM, 0),
+    T("Daycare 1 EXP", SB_LARGE, 0x3030 + 0x8C - 4, 4, FK_NUM, 0),
+    T("Daycare 2 EXP", SB_LARGE, 0x3030 + 2 * 0x8C - 4, 4, FK_NUM, 0),
+    T("Daycare seed", SB_LARGE, 0x3148, 4, FK_HEX, 0),
+};
+const int sav3e_misc_count = sizeof sav3e_misc / sizeof sav3e_misc[0];
+
+uint8_t *sav3_daycare_mon(g3_save_t *s, int slot) { return g3_sb1(s) + 0x3030 + 0x8C * slot; }
+uint8_t *sav3_pokeblock(g3_save_t *s, int k) { return g3_sb1(s) + 0x848 + 8 * k; }
+
 /* SaveBlock1 + 0x498 is the bag (PlayerBag3E's offsets are from there) */
 const pouch_t sav3e_pouches[POUCHES] = {
     {"Items", 0x498 + 0x0C8, 30, 1, 99},

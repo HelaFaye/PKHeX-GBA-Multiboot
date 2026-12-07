@@ -11,6 +11,7 @@
 #include "../src/g3save.h"
 #include "../src/g3text.h"
 #include "../src/sav3.h"
+#include "../src/mon.h"
 
 static int fails, checks;
 #define CHECK(what, ok) do { checks++; if (!(ok)) { fails++; printf("  FAIL  %s\n", what); } } while (0)
@@ -89,6 +90,33 @@ int main(int argc, char **argv) {
     sav3_set_var(&s, 0, 0x1234);
     sav3_set_var(&s, 200, 9);
     sav3_set_var(&s, 255, 0xFFFF);
+    /* the Misc fields, a Pokemon in the daycare, two Pokeblocks */
+    static const struct { const char *name; uint32_t v; } misc[] = {
+        {"Roamer species", 277}, {"Roamer active", 1}, {"Roamer level", 40}, {"Roamer HP", 120},
+        {"Roamer PID", 0xCAFEBABE}, {"Roamer IVs", 0x3FFFFFFF}, {"Clock start day", 10}, {"Clock start hour", 23},
+        {"Clock start min", 59}, {"Clock start sec", 58}, {"Clock run days", 365}, {"Clock run hours", 1},
+        {"Clock run mins", 2}, {"Clock run secs", 3}, {"Daycare 2 EXP", 4321}, {"Daycare seed", 0xDEADBEEF},
+    };
+    for (unsigned k = 0; k < sizeof misc / sizeof misc[0]; k++) {
+        const sfield_t *f = NULL;
+        for (int j = 0; j < sav3e_misc_count; j++) if (!strcmp(sav3e_misc[j].f.name, misc[k].name)) f = &sav3e_misc[j];
+        if (!f) { printf("no field %s\n", misc[k].name); fails++; continue; }
+        sav3_set(&s, f, misc[k].v);
+    }
+    {
+        mon_t m;
+        memset(&m, 0, sizeof m);
+        const uint32_t pid = 0x01020304, otid = 0x0BADF00D;
+        memcpy(m.b, &pid, 4);
+        memcpy(m.b + 4, &otid, 4);
+        const char *nick = "PIKA";
+        for (int k = 0; k < 10; k++) m.b[8 + k] = k < 4 ? g3_from_font((uint8_t)nick[k]) : 0xFF;
+        m.b[0x12] = 2; m.b[0x13] = 2; m.b[0x20] = 25; m.b[0x24] = 200;
+        mon_store(&m, sav3_daycare_mon(&s, 1));
+    }
+    const uint8_t blk0[8] = {3, 10, 20, 30, 40, 50, 60, 0}, blk39[8] = {12, 255, 0, 0, 0, 0, 99, 0};
+    memcpy(sav3_pokeblock(&s, 0), blk0, 8);
+    memcpy(sav3_pokeblock(&s, 39), blk39, 8);
     CHECK("the edits written (g3_commit)", g3_commit(&s, rd, wr, NULL, tmp) == G3_OK);
     memset(data, 0, sizeof data);
     g3_save_t t = {.game = G3_GAME_E, .data = data};

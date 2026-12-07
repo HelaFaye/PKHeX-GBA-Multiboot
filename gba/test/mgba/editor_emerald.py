@@ -353,6 +353,25 @@ def main(rom, mb_path, out):
     key(e, RIGHT, 5)                             # + 5
     e.shot(os.path.join(out, '5f-events.png'))
     key(e, B)
+    key(e, DOWN)                                 # Roamer, clock, daycare
+    key(e, A)
+    check('Misc opens', status(e)['screen'] == 14)
+    key(e, DOWN, 2)                              # Roamer level
+    key(e, RIGHT)                                # + 1
+    key(e, B)
+    key(e, DOWN)                                 # Daycare
+    key(e, A)
+    check('Daycare opens', status(e)['screen'] == 15)
+    e.shot(os.path.join(out, '5g-daycare.png'))
+    key(e, B)
+    key(e, DOWN)                                 # Pokeblocks
+    key(e, A)
+    check('Pokeblocks opens', status(e)['screen'] == 16)
+    key(e, RIGHT, 3)                             # block 1: colour 3
+    key(e, START)                                # spicy
+    key(e, A | RIGHT)                            # + 10
+    e.shot(os.path.join(out, '5h-blocks.png'))
+    key(e, B)
     key(e, DOWN)                                 # Write to cartridge
     key(e, A)
     check('asked to confirm', status(e)['screen'] == 5)
@@ -409,7 +428,12 @@ def main(rom, mb_path, out):
     edited = [(0xF80 + 0x238, 100), (0xF80 + 0x238 + 500, 100), (5 * 0xF80 + 4 + 80, 80),
               (0xF80 + 0x490, 6), (0xF80 + 0x560, 4),          # money and coins; Items slot 1
               (0x28, 1), (0x5C, 1), (0xF80 + 0x988, 1), (0xF80 + 0x3B24, 1),   # No. 003: caught, seen x3
-              (WALLPAPER0, 1), (0xF80 + 0x1270, 1), (0xF80 + 0x139C + 2, 2)]   # wallpaper, flag 1, var 1
+              (WALLPAPER0, 1), (0xF80 + 0x1270, 1), (0xF80 + 0x139C + 2, 2),   # wallpaper, flag 1, var 1
+              (0xF80 + 0x31DC + 12, 1), (0xF80 + 0x848, 2)]                     # roamer level; block 1
+    check('Misc: the roamer\'s level + 1 (%d -> %d)' % (data0[0xF80 + 0x31DC + 12], data1[0xF80 + 0x31DC + 12]),
+          data1[0xF80 + 0x31DC + 12] == (data0[0xF80 + 0x31DC + 12] + 1) & 0xFF)
+    check('Pokeblocks: block 1 colour 3, spicy 10 (%s)' % list(data1[0xF80 + 0x848:0xF80 + 0x84F]),
+          list(data1[0xF80 + 0x848:0xF80 + 0x84A]) == [3, 10])
     def bit(d, o, n):
         return d[o + n // 8] >> (n % 8) & 1
     check('Pokedex: No. 003 caught and seen in all three places (%d %d %d %d)' % (
@@ -495,6 +519,9 @@ def main(rom, mb_path, out):
                   a['dex_caught'] == sorted(set(b['dex_caught']) | {3}) and a['dex_seen'] == sorted(set(b['dex_seen']) | {3}))
             check('PKHeX: box 1\'s wallpaper one on, the others as they were',
                   a['box_wallpapers'][0] == b['box_wallpapers'][0] + 1 and a['box_wallpapers'][1:] == b['box_wallpapers'][1:])
+            check('PKHeX: the roamer\'s level + 1, the first Pokeblock colour 3 spicy 10, the rest as they were',
+                  a['emerald']['roamer']['level'] == b['emerald']['roamer']['level'] + 1 and
+                  a['emerald']['pokeblocks'][0][:2] == [3, 10] and a['emerald']['pokeblocks'][1:] == b['emerald']['pokeblocks'][1:])
             fa, fb = set(a['emerald']['flags_set']), set(b['emerald']['flags_set'])
             va, vb = dict(map(tuple, a['emerald']['vars_set'])), dict(map(tuple, b['emerald']['vars_set']))
             check('PKHeX: event flag 1 toggled, variable 1 + 5, nothing else',

@@ -49,6 +49,12 @@ on .NET, and this program is C for a 16 MHz ARM7 with 256 KB of RAM.
      - **Event flags:** the 2400 flags (A toggles one), and with START the
        256 variables (Left/Right, A held by 16). These are raw, as in PKHeX's
        editor.
+     - **Roamer, clock, daycare:** the roamer (species, level, HP, PID, IVs,
+       status, contest stats, active), the clock's start and running time,
+       the daycare's experience counts, and its egg seed.
+     - **Daycare:** its two Pokémon, each opened in the Pokémon editor.
+     - **Pokéblocks:** the case's 40 blocks: colour, the five flavours, and
+       feel. START picks the column.
      - **Write to cartridge** writes every edit after you confirm.
      - **Undo all edits** reads the save again.
 

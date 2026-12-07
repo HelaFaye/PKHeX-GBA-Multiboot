@@ -31,6 +31,18 @@ def main(path, oracle):
         'flags': (e['flags_set'], [0x86, 1000, 0x867, 2399]),
         'vars': (e['vars_set'], [[0, 0x1234], [200, 9], [255, 0xFFFF]]),
     })
+    r = e['roamer']
+    blocks = e['pokeblocks']
+    want.update({
+        'roamer': ([r['species'], r['active'], r['level'], r['hp'], r['pid'], r['iv32']],
+                   [252, True, 40, 120, 0xCAFEBABE, 0x3FFFFFFF]),
+        'clock': (e['clock'], [10, 23, 59, 58, 365, 1, 2, 3]),
+        'daycare exp, seed': ([e['daycare_exp'], e['daycare_seed']], [[0, 4321], 0xDEADBEEF]),
+        'daycare 2': ([e['daycare'][1][k] for k in ('species', 'nickname', 'exp', 'checksum_ok')], [25, 'PIKA', 200, True]),
+        'daycare 1 empty': (e['daycare'][0]['species'], 0),
+        'pokeblocks 1, 40': ([blocks[0], blocks[39]], [[3, 10, 20, 30, 40, 50, 60], [12, 255, 0, 0, 0, 0, 99]]),
+        'pokeblocks 2..39 empty': (all(b == [0] * 7 for b in blocks[1:39]), True),
+    })
     pouches = {p['type']: p['items'] for p in j['pouches']}
     want_items = {'Items': [[13, 42], [17, 5]], 'KeyItems': [[259, 1]], 'Balls': [[4, 77]], 'TMHMs': [[289, 3]],
                   'Berries': [[133, 500]], 'PCItems': [[1, 999]]}
@@ -43,7 +55,7 @@ def main(path, oracle):
         if pouches.get(k) != exp:
             fails += 1
             print('  FAIL  pouch %-10s PKHeX reads %r, set %r' % (k, pouches.get(k), exp))
-    print('test_sav.py: %d trainer, dex, box and event values and %d pouches read by PKHeX, %s' % (
+    print('test_sav.py: %d trainer, dex, box, event, roamer, clock, daycare and Pokeblock values and %d pouches read by PKHeX, %s' % (
         len(want), len(want_items), 'all as set' if not fails else '%d FAILED' % fails))
     return 1 if fails else 0
 

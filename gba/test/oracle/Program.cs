@@ -87,6 +87,22 @@ var json = new {
         bp = e.SmallBlock.BP, bp_earned = e.SmallBlock.BPEarned, berry_powder = e.SmallBlock.BerryPowder,
         frames = (int)e.SmallBlock.PlayedFrames, registered_item = (int)e.LargeBlock.RegisteredItem,
         button_mode = (int)e.SmallBlock.OptionsButtonMode, security_key = e.SmallBlock.SecurityKey,
+        roamer = new { species = new Roamer3(e.LargeBlock).Species, active = new Roamer3(e.LargeBlock).IsActive,
+            level = (int)new Roamer3(e.LargeBlock).CurrentLevel, hp = (int)new Roamer3(e.LargeBlock).HP_Current,
+            pid = new Roamer3(e.LargeBlock).PID, iv32 = new Roamer3(e.LargeBlock).IV32 },
+        clock = new[] { e.SmallBlock.ClockInitial.Day, e.SmallBlock.ClockInitial.Hour, e.SmallBlock.ClockInitial.Minute,
+            e.SmallBlock.ClockInitial.Second, e.SmallBlock.ClockElapsed.Day, e.SmallBlock.ClockElapsed.Hour,
+            e.SmallBlock.ClockElapsed.Minute, e.SmallBlock.ClockElapsed.Second },
+        daycare_exp = new[] { e.GetDaycareEXP(0), e.GetDaycareEXP(1) },
+        daycare_seed = ((IDaycareRandomState<uint>)e).Seed,
+        daycare = Enumerable.Range(0, 2).Select(i => {
+            var raw = e.GetDaycareSlot(i).Span[..80].ToArray();
+            PokeCrypto.Decrypt3(raw);
+            var pk = new PK3(raw);
+            return new { species = pk.Species, nickname = pk.Nickname, exp = pk.EXP, checksum_ok = pk.Valid };
+        }).ToArray(),
+        pokeblocks = Enumerable.Range(0, 40).Select(i => e.LargeBlock.PokeBlocks.Blocks[i])
+            .Select(b => new int[] { (int)b.Color, b.Spicy, b.Dry, b.Sweet, b.Bitter, b.Sour, b.Feel }).ToArray(),
         flags_set = Enumerable.Range(0, e.LargeBlock.EventFlagCount).Where(e.LargeBlock.GetEventFlag).ToArray(),
         vars_set = Enumerable.Range(0, e.LargeBlock.EventWorkCount).Where(i => e.LargeBlock.GetWork(i) != 0)
             .Select(i => new[] { i, (int)e.LargeBlock.GetWork(i) }).ToArray(),

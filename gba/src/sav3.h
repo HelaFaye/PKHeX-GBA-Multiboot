@@ -62,6 +62,19 @@ void sav3_set_flag(g3_save_t *s, int n, int on);
 uint16_t sav3_var(g3_save_t *s, int n);
 void sav3_set_var(g3_save_t *s, int n, uint16_t v);
 
+/* The rest of PKHeX's Gen 3 Misc editors (Emerald): the roamer (SaveBlock1
+ * + 0x31DC: Roamer3), the clock (SaveBlock2 + 0x98 initial, + 0xA0 elapsed:
+ * RTC3), and the daycare's experience counts and egg seed. */
+extern const sfield_t sav3e_misc[];
+extern const int sav3e_misc_count;
+/* The daycare's two Pokemon (80-byte box records, each followed by mail and
+ * its experience: 0x8C a slot, SaveBlock1 + 0x3030). */
+uint8_t *sav3_daycare_mon(g3_save_t *s, int slot);
+/* The Pokeblock case: 40 blocks of 8 bytes (colour, spicy, dry, sweet, bitter,
+ * sour, feel), SaveBlock1 + 0x848: PokeBlock3. */
+#define POKEBLOCKS 40
+uint8_t *sav3_pokeblock(g3_save_t *s, int k);
+
 #define POUCHES 6
 extern const pouch_t sav3e_pouches[POUCHES];
 void sav3_item_get(g3_save_t *s, const pouch_t *p, int slot, uint16_t *item, uint16_t *count);
