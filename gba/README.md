@@ -68,6 +68,12 @@ on .NET, and this program is C for a 16 MHz ARM7 with 256 KB of RAM.
      - **Battle Frontier:** a tab a facility (L/R). Every record PKHeX edits
        (streaks, bests, Dome championships, Factory swaps, Pike clears), by
        mode and level class, and the Silver and Gold symbols.
+     - **Hall of Fame:** the 50 teams; a team, then a member, opens its
+       species, level, nickname, PID and IDs. It lives in sectors 28 and 29,
+       apart from the save slots: when the save has been written, a sector
+       that changed is rebuilt as the game writes it (data, its checksum at
+       0xFF4, the signature) and read back. If it cannot be read, it is
+       neither shown nor written.
      - **Write to cartridge** writes every edit after you confirm.
      - **Undo all edits** reads the save again.
 
@@ -170,6 +176,9 @@ make mgba-oracle ROM=emerald.gba GBAGATE=/path/to/gbagate
   - the other slot gets counter + 1, with sector 0 moved on by one sector as
     the game moves it;
   - the old slot and sectors 28–31 are left untouched;
+  - the Hall of Fame (sectors 28, 29): an unchanged sector is not written,
+    an edited one is written with its checksum and signature and nothing
+    else, and a sector that does not read back is caught;
   - a sector that does not read back is caught, and so is a failed write.
 - **Records:** all 24 substructure orders, their checksums and every field.
 - **Edits:** levels, stats, natures, HP, the IV and EV limits, moves, names.

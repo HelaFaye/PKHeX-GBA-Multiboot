@@ -205,7 +205,30 @@ int main(int argc, char **argv) {
     slot_delete(&s, b1);
     CHECK("delete box 1/2", !slot_present(&s, b1));
     CHECK("an empty slot moves nowhere", slot_move(&s, &env, b0, b1) == -1);
+    /* Hall of Fame entry 42 (sector 29): two members; entry 1 member 6 (sector 28) */
+    static uint8_t hof[G3_HOF_SIZE];
+    s.hof = hof;
+    CHECK("the Hall of Fame loads (blank: no entries)", g3_hof_load(&s, rd, NULL, tmp) == G3_OK);
+    static const struct { int e, m; uint32_t v[6]; const char *nick; } hm[] = {
+        {41, 0, {277, 100, 0, 0xDEADBEEF, 12345, 54321}, "TREECKO"},   /* internal 277: Treecko, national 252 */
+        {41, 1, {1, 5, 0, 7, 1, 2}, "B"},
+        {0, 5, {410, 77, 0, 0x01020304, 65535, 0}, "DEOXYS"},          /* internal 410: Deoxys, national 386 */
+    };
+    for (unsigned k = 0; k < sizeof hm / sizeof hm[0]; k++) {
+        const int base = (int)(g3_hof_member(&s, hm[k].e, hm[k].m) - hof);
+        for (int j = 0; j < sav3_hof_member_count; j++) {
+            sfield_t f = sav3_at(&sav3_hof_member[j], base);
+            if (f.f.kind == FK_TEXT) {
+                uint8_t *t = sav3_block(&s, &f) + f.f.off;
+                memset(t, 0xFF, 10);
+                for (int c = 0; hm[k].nick[c]; c++) t[c] = g3_from_font((uint8_t)hm[k].nick[c]);
+            } else {
+                sav3_set(&s, &f, hm[k].v[j]);
+            }
+        }
+    }
     CHECK("the edits written (g3_commit)", g3_commit(&s, rd, wr, NULL, tmp) == G3_OK);
+    CHECK("the Hall of Fame written (g3_hof_commit)", g3_hof_commit(&s, rd, wr, NULL, tmp) == G3_OK);
     memset(data, 0, sizeof data);
     g3_save_t t = {.game = G3_GAME_E, .data = data};
     CHECK("... and loaded again", g3_load(&t, rd, NULL, tmp) == G3_OK);

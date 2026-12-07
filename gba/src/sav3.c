@@ -10,7 +10,9 @@ int sav3_supported(const g3_save_t *s) { return s->game == G3_GAME_E; }
 
 uint32_t sav3_key(g3_save_t *s) { return s->game == G3_GAME_E ? rd32(g3_sb2(s) + 0xAC) : 0; }
 
-uint8_t *sav3_block(g3_save_t *s, const sfield_t *f) { return f->block == SB_SMALL ? g3_sb2(s) : g3_sb1(s); }
+uint8_t *sav3_block(g3_save_t *s, const sfield_t *f) {
+    return f->block == SB_SMALL ? g3_sb2(s) : f->block == SB_HOF ? s->hof : g3_sb1(s);
+}
 
 static uint32_t key_for(g3_save_t *s, const sfield_t *f) {
     if (!f->keyed) return 0;
@@ -114,6 +116,17 @@ const sfield_t sav3e_mail[] = {
 };
 const int sav3e_mail_count = sizeof sav3e_mail / sizeof sav3e_mail[0];
 uint32_t sav3_mail_base(int k) { return 0x2BE0 + 0x24u * (uint32_t)k; }
+
+#define H(name, off, size, shift, bits, kind) { { name, off, size, shift, bits, kind }, SB_HOF, 0 }
+const sfield_t sav3_hof_member[] = {
+    H("Species", 8, 2, 0, 9, FK_SPECIES),
+    H("Level", 8, 2, 9, 7, FK_NUM),
+    H("Nickname", 10, 10, 0, 0, FK_TEXT),
+    H("PID", 4, 4, 0, 0, FK_HEX),
+    H("TID", 0, 2, 0, 0, FK_NUM),
+    H("SID", 2, 2, 0, 0, FK_NUM),
+};
+const int sav3_hof_member_count = sizeof sav3_hof_member / sizeof sav3_hof_member[0];
 
 uint8_t *sav3_daycare_mon(g3_save_t *s, int slot) { return g3_sb1(s) + 0x3030 + 0x8C * slot; }
 uint8_t *sav3_pokeblock(g3_save_t *s, int k) { return g3_sb1(s) + 0x848 + 8 * k; }

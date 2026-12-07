@@ -141,3 +141,45 @@ uint8_t *g3_box_mon(g3_save_t *s, int box, int k) {
 uint8_t *g3_box_name(g3_save_t *s, int box) {
     return g3_storage(s) + 4 + G3_BOXES * G3_BOX_SLOTS * G3_MON_BOX + box * 9;
 }
+
+/* ---- the Hall of Fame ---- */
+
+static int blank(const uint8_t *p, uint32_t n) {
+    for (uint32_t k = 0; k < n; k++) if (p[k] != 0 && p[k] != 0xFF) return 0;
+    return 1;
+}
+
+int g3_hof_load(g3_save_t *s, g3_read_fn rd, void *ctx, uint8_t *tmp) {
+    if (!s->hof) return G3_ERR_IO;
+    for (int k = 0; k < 2; k++) {
+        if (rd(ctx, G3_HOF_SECTOR + k, tmp)) return G3_ERR_IO;
+        /* an erased sector holds no entries: zeros, as PKHeX reads it */
+        if (blank(tmp, G3_SECTOR)) mem_set(s->hof + k * G3_SECTOR_DATA, 0, G3_SECTOR_DATA);
+        else mem_copy(s->hof + k * G3_SECTOR_DATA, tmp, G3_SECTOR_DATA);
+    }
+    return G3_OK;
+}
+
+int g3_hof_commit(g3_save_t *s, g3_read_fn rd, g3_write_fn wr, void *ctx, uint8_t *tmp) {
+    if (!s->hof) return G3_OK;
+    for (int k = 0; k < 2; k++) {
+        const uint8_t *want = s->hof + k * G3_SECTOR_DATA;
+        if (rd(ctx, G3_HOF_SECTOR + k, tmp)) return G3_ERR_IO;
+        const int was_blank = blank(tmp, G3_SECTOR);
+        if (was_blank ? blank(want, G3_SECTOR_DATA) : mem_equal(tmp, want, G3_SECTOR_DATA)) continue;   /* unchanged */
+        /* the sector as the game writes it: data, the checksum at 0xFF4, the
+         * signature; what else its footer held (the save count) is kept */
+        if (was_blank) mem_set(tmp, 0, G3_SECTOR);
+        mem_copy(tmp, want, G3_SECTOR_DATA);
+        wr16(tmp + 0xFF4, g3_checksum(tmp, G3_SECTOR_DATA));
+        wr32(tmp + 0xFF8, G3_SIGNATURE);
+        if (wr(ctx, G3_HOF_SECTOR + k, tmp)) return G3_ERR_IO;
+        static uint8_t back[G3_SECTOR];
+        if (rd(ctx, G3_HOF_SECTOR + k, back) || !mem_equal(back, tmp, G3_SECTOR)) return G3_ERR_VERIFY;
+    }
+    return G3_OK;
+}
+
+uint8_t *g3_hof_member(g3_save_t *s, int entry, int member) {
+    return s->hof + entry * 6 * G3_HOF_MEMBER + member * G3_HOF_MEMBER;
+}

@@ -162,6 +162,37 @@ static void test_slots(void) {
     CHECK("both unreadable: an I/O error, not 'no save'", g3_load(&t, rd, NULL, tmp) == G3_ERR_IO);
     fail_read_slot = -1;
 
+    printf("Hall of Fame\n");
+    {
+        static uint8_t hof[G3_HOF_SIZE];
+        g3_save_t h = {.game = G3_GAME_E, .data = data, .hof = hof};
+        memset(flash + 28 * G3_SECTOR, 0xFF, 4 * G3_SECTOR);     /* erased, as a new game leaves them */
+        uint8_t slots_before[28 * G3_SECTOR];
+        memcpy(slots_before, flash, sizeof slots_before);
+        memset(hof, 0x55, sizeof hof);
+        CHECK("erased sectors load as no entries (zeros)", g3_hof_load(&h, rd, NULL, tmp) == G3_OK &&
+              hof[0] == 0 && hof[G3_HOF_SIZE - 1] == 0);
+        writes = 0;
+        CHECK("nothing changed: nothing written", g3_hof_commit(&h, rd, wr, NULL, tmp) == G3_OK && writes == 0);
+        g3_hof_member(&h, 40, 2)[0] = 0x12;                     /* entry 41: in the second sector */
+        CHECK("entry 41 is in sector 29", g3_hof_member(&h, 40, 2) - hof >= G3_SECTOR_DATA);
+        CHECK("an edit writes its sector only", g3_hof_commit(&h, rd, wr, NULL, tmp) == G3_OK && writes == 1);
+        const uint8_t *s29 = flash + 29 * G3_SECTOR;
+        CHECK("... with the data's checksum at 0xFF4 and the signature at 0xFF8",
+              get16(s29 + 0xFF4) == g3_checksum(s29, G3_SECTOR_DATA) && get32(s29 + 0xFF8) == G3_SIGNATURE);
+        CHECK("... sector 28 still erased, the slots untouched",
+              flash[28 * G3_SECTOR] == 0xFF && !memcmp(flash, slots_before, sizeof slots_before));
+        CHECK("... sectors 30, 31 untouched", flash[30 * G3_SECTOR] == 0xFF && flash[32 * G3_SECTOR - 1] == 0xFF);
+        memset(hof, 0, sizeof hof);
+        CHECK("it loads back", g3_hof_load(&h, rd, NULL, tmp) == G3_OK && g3_hof_member(&h, 40, 2)[0] == 0x12);
+        writes = 0;
+        CHECK("written again unchanged: nothing written", g3_hof_commit(&h, rd, wr, NULL, tmp) == G3_OK && writes == 0);
+        g3_hof_member(&h, 0, 0)[0] = 0x34;
+        writes = 0; corrupt_write_at = 0;
+        CHECK("a sector that does not read back is caught", g3_hof_commit(&h, rd, wr, NULL, tmp) == G3_ERR_VERIFY);
+        corrupt_write_at = -1;
+    }
+
     /* FRLG and RS: their own sizes, their own party offset */
     make_slot(G3_GAME_FRLG, 0, 3, 0, 5, NULL);
     make_slot(G3_GAME_FRLG, 1, 2, 0, 6, NULL);

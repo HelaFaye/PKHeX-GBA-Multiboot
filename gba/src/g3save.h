@@ -35,6 +35,8 @@ typedef struct {
     int valid[2];                  /* each slot's 14 sections present and checksummed */
     uint32_t counters[2];
     uint8_t *data;                 /* G3_DATA_SIZE bytes: section k at k * 0xF80 */
+    /* the Hall of Fame (sectors 28, 29), merged: G3_HOF_SIZE bytes, or 0 */
+    uint8_t *hof;
 } g3_save_t;
 
 enum {
@@ -61,6 +63,21 @@ int g3_load(g3_save_t *s, g3_read_fn rd, void *ctx, uint8_t *tmp);
  * every sector back. On success s describes the new slot. On failure s->data
  * (the edits) and s's slot are as they were, so it can be tried again. */
 int g3_commit(g3_save_t *s, g3_read_fn rd, g3_write_fn wr, void *ctx, uint8_t *tmp);
+
+/* ---- the Hall of Fame: sectors 28 and 29, outside the slots ------------------
+ * Their data (0xF80 each) is one table of 50 entries of six 20-byte team
+ * members (PKHeX's HallFame3). The game writes each sector with the data's
+ * checksum at 0xFF4 (where a slot's sector has its section id) and the
+ * signature at 0xFF8; an erased sector (all 0x00 or 0xFF) is no entries.
+ * g3_hof_load reads both into s->hof; g3_hof_commit writes back each sector
+ * whose data changed, as the game would, and reads it back. */
+#define G3_HOF_SECTOR 28
+#define G3_HOF_SIZE   (2 * G3_SECTOR_DATA)
+#define G3_HOF_ENTRIES 50
+#define G3_HOF_MEMBER 20
+int g3_hof_load(g3_save_t *s, g3_read_fn rd, void *ctx, uint8_t *tmp);
+int g3_hof_commit(g3_save_t *s, g3_read_fn rd, g3_write_fn wr, void *ctx, uint8_t *tmp);
+uint8_t *g3_hof_member(g3_save_t *s, int entry, int member);
 
 /* ---- what is in the sections -------------------------------------------- */
 #define G3_BOXES        14

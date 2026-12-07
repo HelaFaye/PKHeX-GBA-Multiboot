@@ -402,6 +402,21 @@ def main(rom, mb_path, out):
     key(e, RIGHT, 7)                             # Single Lv50 streak + 7
     e.shot(os.path.join(out, '5j-frontier.png'))
     key(e, B)
+    key(e, DOWN)                                 # Hall of Fame
+    key(e, A)
+    check('the Hall of Fame opens', status(e)['screen'] == 20 and status(e)['etab'] == 0)
+    e.shot(os.path.join(out, '5k-hof.png'))
+    key(e, A)                                    # team 1
+    check('... team 1', status(e)['screen'] == 20 and status(e)['etab'] == 1)
+    key(e, A)                                    # member 1: Species
+    key(e, RIGHT)                                # species + 1
+    key(e, DOWN)                                 # Level
+    key(e, RIGHT, 5)                             # + 5
+    e.shot(os.path.join(out, '5l-hof-member.png'))
+    key(e, B)
+    e.shot(os.path.join(out, '5m-hof-team.png'))
+    key(e, B)
+    key(e, B)
     key(e, DOWN)                                 # Write to cartridge
     key(e, A)
     check('asked to confirm', status(e)['screen'] == 5)
@@ -425,7 +440,22 @@ def main(rom, mb_path, out):
         slot0, slot1, count0, count1), slot1 == slot0 ^ 1 and count1 == count0 + 1 and all(s[0] for s in slots(after)))
     check('... the old slot left as it was',
           after[slot0 * 0xE000:(slot0 + 1) * 0xE000] == before[slot0 * 0xE000:(slot0 + 1) * 0xE000])
-    check('... sectors 28..31 left as they were', after[0x1C000:] == before[0x1C000:])
+    # the Hall of Fame: team 1 member 1's species + 1 and level + 5; sector 28
+    # rebuilt as the game writes it, its data otherwise as it was
+    def hof(d, k):
+        sec = d[0x1C000 + k * 0x1000:0x1C000 + (k + 1) * 0x1000]
+        return bytes(0xF80) if all(b in (0, 0xFF) for b in sec) else sec[:0xF80]
+    h0, h1 = hof(before, 0), hof(after, 0)
+    sl0, sl1 = (struct.unpack('<H', h[8:10])[0] for h in (h0, h1))
+    sec = after[0x1C000:0x1D000]
+    csum = sum(struct.unpack('<%dI' % (0xF80 // 4), sec[:0xF80])) & 0xFFFFFFFF
+    check('Hall of Fame: team 1 member 1 species + 1, level + 5 (%#x -> %#x)' % (sl0, sl1),
+          sl1 & 0x1FF == ((sl0 & 0x1FF) + 1) & 0x1FF and sl1 >> 9 == ((sl0 >> 9) + 5) & 0x7F)
+    check('... the rest of its data as it was', h1[:8] == h0[:8] and h1[10:] == h0[10:])
+    check('... the checksum at 0xFF4, the signature at 0xFF8',
+          struct.unpack('<H', sec[0xFF4:0xFF6])[0] == ((csum >> 16) + csum) & 0xFFFF and
+          struct.unpack('<I', sec[0xFF8:0xFFC])[0] == 0x08012025)
+    check('... sectors 29..31 left as they were', after[0x1D000:] == before[0x1D000:])
     p0, p1 = party0[0], mon(data1[0xF80 + 0x238:0xF80 + 0x238 + 100])
     print('    before: %s' % {k: p0[k] for k in ('species', 'level', 'exp', 'item', 'moves', 'ivs', 'evs', 'stats')})
     print('    after:  %s' % {k: p1[k] for k in ('species', 'level', 'exp', 'item', 'moves', 'ivs', 'evs', 'stats')})
@@ -562,6 +592,10 @@ def main(rom, mb_path, out):
             check('PKHeX: the roamer\'s level + 1, the first Pokeblock colour 3 spicy 10, the rest as they were',
                   a['emerald']['roamer']['level'] == b['emerald']['roamer']['level'] + 1 and
                   a['emerald']['pokeblocks'][0][:2] == [3, 10] and a['emerald']['pokeblocks'][1:] == b['emerald']['pokeblocks'][1:])
+            ha, hb = a['emerald']['hof'], b['emerald']['hof']
+            check('PKHeX: the Hall of Fame: team 1 member 1 as edited, the rest as it was (%s)' % ha[:1],
+                  ha and ha[0]['at'][:2] == [0, 0] and ha[0]['at'][3] == (hb[0]['at'][3] + 5 if hb and hb[0]['at'][:2] == [0, 0] else 5)
+                  and [x for x in ha if x['at'][:2] != [0, 0]] == [x for x in hb if x['at'][:2] != [0, 0]])
             fra, frb = a['emerald']['frontier'], b['emerald']['frontier']
             check('PKHeX: the Tower\'s Single Lv50 streak + 7, every other Frontier record as it was',
                   fra[0][:4] == [0, 0, 0, 1] and fra[0][4] == frb[0][4] + 7 and fra[1:] == frb[1:])

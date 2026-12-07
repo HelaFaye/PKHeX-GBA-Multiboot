@@ -115,6 +115,11 @@ var json = new {
             author = m.AuthorName, tid = (int)m.AuthorTID, sid = (int)m.AuthorSID, species = (int)m.AppearPKM,
             type = m.MailType }).ToArray(),
         frontier = GetFrontier(e),
+        // every Hall of Fame member with a species: [entry, member, species, level, pid, tid, sid] + nickname
+        hof = HallFame3Entry.GetEntries(e).SelectMany((en, i) => en.Team.Select((m, j) => (i, j, m)))
+            .Where(x => x.m.Species != 0)
+            .Select(x => new { at = new long[] { x.i, x.j, x.m.Species, x.m.Level, x.m.PID, x.m.TID16, x.m.SID16 },
+                nickname = x.m.Nickname }).ToArray(),
         flags_set = Enumerable.Range(0, e.LargeBlock.EventFlagCount).Where(e.LargeBlock.GetEventFlag).ToArray(),
         vars_set = Enumerable.Range(0, e.LargeBlock.EventWorkCount).Where(i => e.LargeBlock.GetWork(i) != 0)
             .Select(i => new[] { i, (int)e.LargeBlock.GetWork(i) }).ToArray(),

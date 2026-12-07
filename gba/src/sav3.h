@@ -12,7 +12,7 @@
 #include "fields.h"
 #include "g3save.h"
 
-enum { SB_SMALL, SB_LARGE };   /* SaveBlock2 (section 0), SaveBlock1 (sections 1..4) */
+enum { SB_SMALL, SB_LARGE, SB_HOF };   /* SaveBlock2 (section 0), SaveBlock1 (sections 1..4), Hall of Fame */
 
 typedef struct {
     field_t f;
@@ -74,6 +74,11 @@ extern const int sav3e_misc_count;
 extern const sfield_t sav3e_mail[];
 extern const int sav3e_mail_count;
 uint32_t sav3_mail_base(int k);
+/* A Hall of Fame team member (HallFame3PKM), from its own start in s->hof:
+ * g3_hof_member's offset. The species is internal, in 9 bits, under the
+ * level's 7. */
+extern const sfield_t sav3_hof_member[];
+extern const int sav3_hof_member_count;
 /* A field of a record table moved to a record's start in its block. */
 sfield_t sav3_at(const sfield_t *f, uint32_t base);
 /* The daycare's two Pokemon (80-byte box records, each followed by mail and

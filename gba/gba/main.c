@@ -48,13 +48,15 @@ __attribute__((section(".status"))) volatile status_t g_status;
 
 static uint8_t s_data[G3_DATA_SIZE];
 static uint8_t s_tmp[G3_SECTOR];
+static uint8_t s_hof[G3_HOF_SIZE];        /* the Hall of Fame: sectors 28 and 29 */
 static g3_save_t s_save;
 static romdata_t s_rd;
 static char s_code[5];
 static int s_dirty;
 
 enum { SCR_MON = 3, SCR_NAME, SCR_CONFIRM, SCR_ERROR, SCR_FIELDS, SCR_HOME, SCR_TRAINER, SCR_BAG,
-       SCR_DEX, SCR_BOXES, SCR_EVENTS, SCR_MISC, SCR_DAYCARE, SCR_BLOCKS, SCR_MAIL, SCR_FRONTIER, SCR_SLOTMENU };
+       SCR_DEX, SCR_BOXES, SCR_EVENTS, SCR_MISC, SCR_DAYCARE, SCR_BLOCKS, SCR_MAIL, SCR_FRONTIER, SCR_SLOTMENU,
+       SCR_HOF };
 
 static char buf[32];
 
@@ -147,6 +149,10 @@ static void load_or_fail(void) {
     const int r = g3_load(&s_save, flash_read, 0, s_tmp);
     if (r == G3_ERR_NO_SAVE) fail("No save on this cartridge.", "Play and save once first.");
     if (r) fail("The save could not be read.", 0);
+    /* the Hall of Fame is apart from the save: if it does not read, it is
+     * neither shown nor written */
+    s_save.hof = s_hof;
+    if (g3_hof_load(&s_save, flash_read, 0, s_tmp)) s_save.hof = 0;
     s_dirty = 0;
     g_status.magic = 0x42474B50;          /* "PKGB" */
 }
@@ -176,10 +182,18 @@ static void write_save(void) {
     const int r = g3_commit(&s_save, flash_read, flash_write, 0, s_tmp);
     g_status.last_write = r;
     if (r == G3_OK) {
-        g_status.writes++;
         s_dirty = 0;
         put(1, 8, PAL_GOOD, "Written and read back.");
         put(1, 10, PAL_TEXT, "The game loads it next.");
+        /* then the Hall of Fame: only a sector that changed is written */
+        const int h = g3_hof_commit(&s_save, flash_read, flash_write, 0, s_tmp);
+        if (h) {
+            g_status.last_write = (uint32_t)(0x100 | (h & 0xFF));
+            put(1, 12, PAL_WARN, "The Hall of Fame did not");
+            put(1, 13, PAL_WARN, "write: write again to retry.");
+            s_dirty = 1;
+        }
+        g_status.writes++;                /* counted once all of it is written */
     } else {
         put(1, 8, PAL_WARN, r == G3_ERR_VERIFY ? "It did not read back." : "The flash did not answer.");
         put(1, 10, PAL_TEXT, "The last save is still");
@@ -658,6 +672,87 @@ static void mail_screen(void) {
     }
 }
 
+/* The Hall of Fame: 50 teams of 6, as PKHeX's Hall of Fame editor. A team,
+ * then a member, opens its fields (species, level, nickname, PID, IDs). */
+static int hof_name(int e, int m, char *out) {
+    const sfield_t sp = sav3_at(&sav3_hof_member[0], (uint32_t)(g3_hof_member(&s_save, e, m) - s_hof));
+    const uint32_t x = sav3_get(&s_save, &sp);
+    if (x) romdata_species_name(&s_rd, (uint16_t)x, out); else { out[0] = '-'; out[1] = 0; }
+    return x != 0;
+}
+
+static void hof_team(int e) {
+    int sel = 0;
+    for (;;) {
+        g_status.screen = SCR_HOF;
+        g_status.etab = 1;
+        g_status.erow = (uint32_t)sel;
+        header("Hall of Fame team");
+        fmt_u(buf, (uint32_t)e + 1, 1);
+        put(19, 0, PAL_TEXT, buf);
+        for (int m = 0; m < 6; m++) {
+            const int on = m == sel;
+            const uint32_t base = (uint32_t)(g3_hof_member(&s_save, e, m) - s_hof);
+            const sfield_t lv = sav3_at(&sav3_hof_member[1], base), nk = sav3_at(&sav3_hof_member[2], base);
+            char v[16], n[12];
+            const int any = hof_name(e, m, v);
+            g3_decode(sav3_block(&s_save, &nk) + nk.f.off, 10, n);
+            fill(0, 2 + 2 * m, 30, 2, on ? PAL_SEL : PAL_CELL);
+            putn(1, 2 + 2 * m, on ? PAL_SEL : PAL_CELL, v, 11);
+            if (any) {
+                put(13, 2 + 2 * m, on ? PAL_SEL : PAL_CELL, "Lv");
+                fmt_u(buf, sav3_get(&s_save, &lv), 1);
+                put(15, 2 + 2 * m, on ? PAL_SEL : PAL_CELL, buf);
+                putn(19, 2 + 2 * m, on ? PAL_SEL : PAL_CELL, n, 10);
+            }
+        }
+        footer("A:open  B:back");
+        const int k = wait_key();
+        if (k & KEY_B) return;
+        if (k & KEY_UP) sel = (sel + 5) % 6;
+        if (k & KEY_DOWN) sel = (sel + 1) % 6;
+        if (k & KEY_A)
+            list_screen("Hall of Fame member", sav3_hof_member, sav3_hof_member_count, SCR_HOF,
+                        (uint32_t)(g3_hof_member(&s_save, e, sel) - s_hof));
+    }
+}
+
+static void hof_screen(void) {
+    if (!s_save.hof) {
+        header("Hall of Fame");
+        put(1, 6, PAL_WARN, "It could not be read.");
+        footer("B: back");
+        while (!(wait_key() & (KEY_A | KEY_B))) {}
+        return;
+    }
+    int sel = 0, top = 0;
+    for (;;) {
+        if (sel < top) top = sel;
+        if (sel >= top + 17) top = sel - 16;
+        g_status.screen = SCR_HOF;
+        g_status.etab = 0;
+        g_status.erow = (uint32_t)sel;
+        header("Hall of Fame");
+        for (int r = 0; r < 17 && top + r < G3_HOF_ENTRIES; r++) {
+            const int e = top + r, on = e == sel;
+            char v[16];
+            fmt_u(buf, (uint32_t)e + 1, 2);
+            put(0, 1 + r, on ? PAL_SEL : PAL_DIM, buf);
+            hof_name(e, 0, v);
+            putn(4, 1 + r, on ? PAL_SEL : PAL_FIELD, v, 11);
+            int n = 0;
+            for (int m = 0; m < 6; m++) { char t[16]; n += hof_name(e, m, t); }
+            if (n) { fmt_u(buf, (uint32_t)n, 1); put(16, 1 + r, on ? PAL_SEL : PAL_FIELD, buf); put(18, 1 + r, on ? PAL_SEL : PAL_FIELD, "in team"); }
+        }
+        footer("A:open  B:back");
+        const int k = wait_key();
+        if (k & KEY_B) return;
+        if (k & KEY_UP) sel = (sel + G3_HOF_ENTRIES - 1) % G3_HOF_ENTRIES;
+        if (k & KEY_DOWN) sel = (sel + 1) % G3_HOF_ENTRIES;
+        if (k & KEY_A) hof_team(sel);
+    }
+}
+
 /* The daycare's two Pokemon, each opened in the editor as a box record. */
 static void daycare_screen(void) {
     int sel = 0;
@@ -907,9 +1002,9 @@ static void events_screen(void) {
 
 static const char *const sav_items[] = {"Trainer info", "Bag", "Pokedex", "Boxes", "Event flags",
                                         "Misc: roamer, clock, swarm", "Daycare", "Pokeblocks", "Mailbox",
-                                        "Battle Frontier",
+                                        "Battle Frontier", "Hall of Fame",
                                         "Write to cartridge", "Undo all edits"};
-#define SAV_ITEMS 12
+#define SAV_ITEMS 13
 
 static void draw_sav(int sel) {
     cls();
@@ -937,11 +1032,11 @@ static void draw_sav(int sel) {
     put(16, 5, PAL_TEXT, "count");
     fmt_u(buf, s_save.counter, 1);
     put(22, 5, PAL_TEXT, buf);
-    put(1, 6, PAL_DIM, "Flash");
+    put(21, 4, PAL_DIM, "fl");
     fmt_hex(buf, g_status.chip_id, 4);
-    put(9, 6, PAL_TEXT, buf);
-    put(14, 6, s_rd.species_names ? PAL_DIM : PAL_WARN, s_rd.species_names ? "names: ROM" : "no names");
-    for (int k = 0; k < SAV_ITEMS; k++) putn(1, 7 + k, k == sel ? PAL_SEL : PAL_FIELD, sav_items[k], 28);
+    put(24, 4, PAL_TEXT, buf);
+    put(19, 3, s_rd.species_names ? PAL_DIM : PAL_WARN, s_rd.species_names ? "ROM names" : "no names");
+    for (int k = 0; k < SAV_ITEMS; k++) putn(1, 6 + k, k == sel ? PAL_SEL : PAL_FIELD, sav_items[k], 28);
     if (!sav3_supported(&s_save)) put(1, 1, PAL_WARN, "The SAV editors: Emerald only");
     footer(s_dirty ? "Edits are not written yet." : "A:choose  SEL:tab");
 }
@@ -1034,8 +1129,9 @@ static void home(void) {
             if ((k & KEY_A) && ssel == 7 && ok) blocks_screen();
             if ((k & KEY_A) && ssel == 8 && ok) mail_screen();
             if ((k & KEY_A) && ssel == 9 && ok) frontier_screen();
-            if ((k & KEY_A) && ssel == 10 && confirm("Write the save to the game?")) write_save();
-            if ((k & KEY_A) && ssel == 11 && s_dirty && confirm("Undo every edit?")) load_or_fail();
+            if ((k & KEY_A) && ssel == 10 && ok) hof_screen();
+            if ((k & KEY_A) && ssel == 11 && confirm("Write the save to the game?")) write_save();
+            if ((k & KEY_A) && ssel == 12 && s_dirty && confirm("Undo every edit?")) load_or_fail();
         }
     }
 }

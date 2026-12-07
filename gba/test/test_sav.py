@@ -55,6 +55,11 @@ def main(path, oracle):
     want.update({
         'frontier records (%d)' % len(e['frontier']): ((len(e['frontier']), bad[:3]), (66, [])),
     })
+    want['hall of fame'] = (e['hof'], [
+        {'at': [0, 5, 386, 77, 0x01020304, 65535, 0], 'nickname': 'DEOXYS'},
+        {'at': [41, 0, 252, 100, 0xDEADBEEF, 12345, 54321], 'nickname': 'TREECKO'},
+        {'at': [41, 1, 1, 5, 7, 1, 2], 'nickname': 'B'},
+    ])
     sym = {0x8C4 + 2 * f for f in range(7)} | {0x8C5 + 2 * f for f in range(7) if f & 1}
     want['flags'] = (want['flags'][0], sorted(set(want['flags'][1]) | sym))
     party = j['party']
