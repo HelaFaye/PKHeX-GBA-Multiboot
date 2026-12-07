@@ -67,6 +67,15 @@ void sav3_set_var(g3_save_t *s, int n, uint16_t v);
  * RTC3), and the daycare's experience counts and egg seed. */
 extern const sfield_t sav3e_misc[];
 extern const int sav3e_misc_count;
+/* Mail (Mail3): 16 of 0x24 bytes at SaveBlock1 + 0x2BE0, the party's 6 then
+ * the PC mailbox's 10. sav3e_mail's offsets are from a mail's start:
+ * sav3_mail_base(k) gives that start in SaveBlock1. */
+#define MAILS 16
+extern const sfield_t sav3e_mail[];
+extern const int sav3e_mail_count;
+uint32_t sav3_mail_base(int k);
+/* A field of a record table moved to a record's start in its block. */
+sfield_t sav3_at(const sfield_t *f, uint32_t base);
 /* The daycare's two Pokemon (80-byte box records, each followed by mail and
  * its experience: 0x8C a slot, SaveBlock1 + 0x3030). */
 uint8_t *sav3_daycare_mon(g3_save_t *s, int slot);

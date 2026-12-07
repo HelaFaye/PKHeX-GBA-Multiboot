@@ -114,6 +114,26 @@ int main(int argc, char **argv) {
         m.b[0x12] = 2; m.b[0x13] = 2; m.b[0x20] = 25; m.b[0x24] = 200;
         mon_store(&m, sav3_daycare_mon(&s, 1));
     }
+    static const struct { const char *name; uint32_t v; } misc2[] = {
+        {"Swarm species", 283}, {"Swarm map num", 17}, {"Swarm map group", 0}, {"Swarm level", 3},
+        {"Swarm move 1", 33}, {"Swarm move 4", 354}, {"Swarm chance", 50}, {"Swarm days left", 7},
+        {"Gift ribbon 1", 1}, {"Gift ribbon 6", 66}, {"Gift ribbon 11", 255},
+    };
+    for (unsigned k = 0; k < sizeof misc2 / sizeof misc2[0]; k++)
+        for (int j = 0; j < sav3e_misc_count; j++)
+            if (!strcmp(sav3e_misc[j].f.name, misc2[k].name)) sav3_set(&s, &sav3e_misc[j], misc2[k].v);
+    /* PC mail 2 (mail 8): every field */
+    for (int j = 0; j < sav3e_mail_count; j++) {
+        sfield_t f = sav3_at(&sav3e_mail[j], sav3_mail_base(7));
+        if (f.f.kind == FK_TEXT) {
+            const char *a = "ALISHA";
+            uint8_t *t = sav3_block(&s, &f) + f.f.off;
+            for (int k = 0; k < 7; k++) t[k] = k < 6 ? g3_from_font((uint8_t)a[k]) : 0xFF;
+            sav3_block(&s, &f)[f.f.off + 7] = 0xFF;    /* the name's terminator */
+        } else {
+            sav3_set(&s, &f, j < 9 ? 0x100u + (uint32_t)j : j == 10 ? 1111 : j == 11 ? 2222 : j == 12 ? 25 : 122);
+        }
+    }
     const uint8_t blk0[8] = {3, 10, 20, 30, 40, 50, 60, 0}, blk39[8] = {12, 255, 0, 0, 0, 0, 99, 0};
     memcpy(sav3_pokeblock(&s, 0), blk0, 8);
     memcpy(sav3_pokeblock(&s, 39), blk39, 8);

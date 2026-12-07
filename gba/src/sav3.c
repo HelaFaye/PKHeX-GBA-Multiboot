@@ -73,8 +73,47 @@ const sfield_t sav3e_misc[] = {
     T("Daycare 1 EXP", SB_LARGE, 0x3030 + 0x8C - 4, 4, FK_NUM, 0),
     T("Daycare 2 EXP", SB_LARGE, 0x3030 + 2 * 0x8C - 4, 4, FK_NUM, 0),
     T("Daycare seed", SB_LARGE, 0x3148, 4, FK_HEX, 0),
+    /* the swarm (Swarm3, SaveBlock1 + 0x2B90) */
+    T("Swarm species", SB_LARGE, 0x2B90, 2, FK_SPECIES, 0),
+    T("Swarm map num", SB_LARGE, 0x2B92, 1, FK_NUM, 0),
+    T("Swarm map group", SB_LARGE, 0x2B93, 1, FK_NUM, 0),
+    T("Swarm level", SB_LARGE, 0x2B94, 1, FK_NUM, 0),
+    T("Swarm move 1", SB_LARGE, 0x2B98, 2, FK_MOVE, 0),
+    T("Swarm move 2", SB_LARGE, 0x2B9A, 2, FK_MOVE, 0),
+    T("Swarm move 3", SB_LARGE, 0x2B9C, 2, FK_MOVE, 0),
+    T("Swarm move 4", SB_LARGE, 0x2B9E, 2, FK_MOVE, 0),
+    T("Swarm chance", SB_LARGE, 0x2BA1, 1, FK_NUM, 0),
+    T("Swarm days left", SB_LARGE, 0x2BA2, 2, FK_NUM, 0),
+    /* gift ribbons (IGiftRibbons, 11 bytes at SaveBlock1 + 0x31A8) */
+    T("Gift ribbon 1", SB_LARGE, 0x31A8, 1, FK_NUM, 0),
+    T("Gift ribbon 2", SB_LARGE, 0x31A9, 1, FK_NUM, 0),
+    T("Gift ribbon 3", SB_LARGE, 0x31AA, 1, FK_NUM, 0),
+    T("Gift ribbon 4", SB_LARGE, 0x31AB, 1, FK_NUM, 0),
+    T("Gift ribbon 5", SB_LARGE, 0x31AC, 1, FK_NUM, 0),
+    T("Gift ribbon 6", SB_LARGE, 0x31AD, 1, FK_NUM, 0),
+    T("Gift ribbon 7", SB_LARGE, 0x31AE, 1, FK_NUM, 0),
+    T("Gift ribbon 8", SB_LARGE, 0x31AF, 1, FK_NUM, 0),
+    T("Gift ribbon 9", SB_LARGE, 0x31B0, 1, FK_NUM, 0),
+    T("Gift ribbon 10", SB_LARGE, 0x31B1, 1, FK_NUM, 0),
+    T("Gift ribbon 11", SB_LARGE, 0x31B2, 1, FK_NUM, 0),
 };
 const int sav3e_misc_count = sizeof sav3e_misc / sizeof sav3e_misc[0];
+
+/* a mail's fields, from its own start (Mail3) */
+const sfield_t sav3e_mail[] = {
+    T("Word 1", SB_LARGE, 0x00, 2, FK_HEX, 0), T("Word 2", SB_LARGE, 0x02, 2, FK_HEX, 0),
+    T("Word 3", SB_LARGE, 0x04, 2, FK_HEX, 0), T("Word 4", SB_LARGE, 0x06, 2, FK_HEX, 0),
+    T("Word 5", SB_LARGE, 0x08, 2, FK_HEX, 0), T("Word 6", SB_LARGE, 0x0A, 2, FK_HEX, 0),
+    T("Word 7", SB_LARGE, 0x0C, 2, FK_HEX, 0), T("Word 8", SB_LARGE, 0x0E, 2, FK_HEX, 0),
+    T("Word 9", SB_LARGE, 0x10, 2, FK_HEX, 0),
+    T("Author", SB_LARGE, 0x12, 7, FK_TEXT, 0),
+    T("Author TID", SB_LARGE, 0x1A, 2, FK_NUM, 0),
+    T("Author SID", SB_LARGE, 0x1C, 2, FK_NUM, 0),
+    T("Pokemon", SB_LARGE, 0x1E, 2, FK_SPECIES, 0),
+    T("Mail type", SB_LARGE, 0x20, 2, FK_ITEM, 0),
+};
+const int sav3e_mail_count = sizeof sav3e_mail / sizeof sav3e_mail[0];
+uint32_t sav3_mail_base(int k) { return 0x2BE0 + 0x24u * (uint32_t)k; }
 
 uint8_t *sav3_daycare_mon(g3_save_t *s, int slot) { return g3_sb1(s) + 0x3030 + 0x8C * slot; }
 uint8_t *sav3_pokeblock(g3_save_t *s, int k) { return g3_sb1(s) + 0x848 + 8 * k; }
@@ -161,4 +200,10 @@ void sav3_set_var(g3_save_t *s, int n, uint16_t v) {
     if (n < 0 || n >= VARS_E) return;
     uint8_t *p = g3_sb1(s) + 0x139C + 2 * n;
     p[0] = (uint8_t)v; p[1] = (uint8_t)(v >> 8);
+}
+
+sfield_t sav3_at(const sfield_t *f, uint32_t base) {
+    sfield_t g = *f;
+    g.f.off = (uint16_t)(g.f.off + base);
+    return g;
 }

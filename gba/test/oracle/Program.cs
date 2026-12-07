@@ -103,6 +103,14 @@ var json = new {
         }).ToArray(),
         pokeblocks = Enumerable.Range(0, 40).Select(i => e.LargeBlock.PokeBlocks.Blocks[i])
             .Select(b => new int[] { (int)b.Color, b.Spicy, b.Dry, b.Sweet, b.Bitter, b.Sour, b.Feel }).ToArray(),
+        swarm = new int[] { e.LargeBlock.Swarm.Gen3Species, e.LargeBlock.Swarm.MapNum, e.LargeBlock.Swarm.MapGroup,
+            e.LargeBlock.Swarm.Level, e.LargeBlock.Swarm.Move1, e.LargeBlock.Swarm.Move2, e.LargeBlock.Swarm.Move3,
+            e.LargeBlock.Swarm.Move4, e.LargeBlock.Swarm.EncounterProbability, e.LargeBlock.Swarm.DaysLeft },
+        gift_ribbons = e.LargeBlock.GiftRibbons.ToArray().Select(b => (int)b).ToArray(),
+        mail = Enumerable.Range(0, 16).Select(i => e.LargeBlock.GetMail(i)).Select(m => new {
+            words = Enumerable.Range(0, 9).Select(w => (int)m.GetMessage(w / 3, w % 3)).ToArray(),
+            author = m.AuthorName, tid = (int)m.AuthorTID, sid = (int)m.AuthorSID, species = (int)m.AppearPKM,
+            type = m.MailType }).ToArray(),
         flags_set = Enumerable.Range(0, e.LargeBlock.EventFlagCount).Where(e.LargeBlock.GetEventFlag).ToArray(),
         vars_set = Enumerable.Range(0, e.LargeBlock.EventWorkCount).Where(i => e.LargeBlock.GetWork(i) != 0)
             .Select(i => new[] { i, (int)e.LargeBlock.GetWork(i) }).ToArray(),

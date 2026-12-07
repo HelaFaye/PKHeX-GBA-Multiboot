@@ -43,6 +43,14 @@ def main(path, oracle):
         'pokeblocks 1, 40': ([blocks[0], blocks[39]], [[3, 10, 20, 30, 40, 50, 60], [12, 255, 0, 0, 0, 0, 99]]),
         'pokeblocks 2..39 empty': (all(b == [0] * 7 for b in blocks[1:39]), True),
     })
+    m = e['mail'][7]
+    want.update({
+        'swarm': (e['swarm'], [283, 17, 0, 3, 33, 0, 0, 354, 50, 7]),
+        'gift ribbons': (e['gift_ribbons'], [1, 0, 0, 0, 0, 66, 0, 0, 0, 0, 255]),
+        'PC mail 2': ([m['words'], m['author'], m['tid'], m['sid'], m['species'], m['type']],
+                      [[0x100 + k for k in range(9)], 'ALISHA', 1111, 2222, 25, 122]),
+        'other mail untouched': (all(x['type'] == 0 for k, x in enumerate(e['mail']) if k != 7), True),
+    })
     pouches = {p['type']: p['items'] for p in j['pouches']}
     want_items = {'Items': [[13, 42], [17, 5]], 'KeyItems': [[259, 1]], 'Balls': [[4, 77]], 'TMHMs': [[289, 3]],
                   'Berries': [[133, 500]], 'PCItems': [[1, 999]]}

@@ -53,7 +53,7 @@ static char s_code[5];
 static int s_dirty;
 
 enum { SCR_MON = 3, SCR_NAME, SCR_CONFIRM, SCR_ERROR, SCR_FIELDS, SCR_HOME, SCR_TRAINER, SCR_BAG,
-       SCR_DEX, SCR_BOXES, SCR_EVENTS, SCR_MISC, SCR_DAYCARE, SCR_BLOCKS };
+       SCR_DEX, SCR_BOXES, SCR_EVENTS, SCR_MISC, SCR_DAYCARE, SCR_BLOCKS, SCR_MAIL };
 
 static char buf[32];
 
@@ -525,7 +525,7 @@ static int step_of(int k) {
 }
 
 /* A list of the save's own fields (src/sav3.c): Trainer info, Misc. */
-static void list_screen(const char *title, const sfield_t *table, int n, int screen) {
+static void list_screen(const char *title, const sfield_t *table, int n, int screen, uint32_t base) {
     int sel = 0, top = 0;
     for (;;) {
         g_status.screen = (uint32_t)screen;
@@ -534,7 +534,7 @@ static void list_screen(const char *title, const sfield_t *table, int n, int scr
         if (sel >= top + 17) top = sel - 16;
         header(title);
         for (int r = 0; r < 17 && top + r < n; r++) {
-            const sfield_t *f = &table[top + r];
+            const sfield_t fb = sav3_at(&table[top + r], base), *f = &fb;
             const int on = top + r == sel;
             char v[24];
             const uint32_t x = sav3_get(&s_save, f);
@@ -551,13 +551,13 @@ static void list_screen(const char *title, const sfield_t *table, int n, int scr
         if (k & KEY_B) return;
         if (k & KEY_UP) sel = (sel + n - 1) % n;
         if (k & KEY_DOWN) sel = (sel + 1) % n;
-        const sfield_t *f = &table[sel];
+        const sfield_t fs = sav3_at(&table[sel], base), *f = &fs;
         if (f->f.kind == FK_TEXT) {
             if (k & KEY_A) {
                 uint8_t nm[16];
                 uint8_t *at = sav3_block(&s_save, f) + f->f.off;
                 mem_copy(nm, at, f->f.size);
-                if (name_editor(nm, f->f.size, "Trainer name")) { mem_copy(at, nm, f->f.size); s_dirty = 1; }
+                if (name_editor(nm, f->f.size, f->f.name)) { mem_copy(at, nm, f->f.size); s_dirty = 1; }
             }
             continue;
         }
@@ -625,8 +625,37 @@ static void bag_screen(void) {
     }
 }
 
-static void trainer_screen(void) { list_screen("Trainer info", sav3e_trainer, sav3e_trainer_count, SCR_TRAINER); }
-static void misc_screen(void) { list_screen("Roamer, clock, daycare", sav3e_misc, sav3e_misc_count, SCR_MISC); }
+static void trainer_screen(void) { list_screen("Trainer info", sav3e_trainer, sav3e_trainer_count, SCR_TRAINER, 0); }
+static void misc_screen(void) { list_screen("Misc", sav3e_misc, sav3e_misc_count, SCR_MISC, 0); }
+
+/* Mail: the party's 6 and the PC mailbox's 10, as PKHeX's Mailbox editor. */
+static void mail_screen(void) {
+    int sel = 0;
+    for (;;) {
+        g_status.screen = SCR_MAIL;
+        g_status.erow = (uint32_t)sel;
+        header("Mailbox");
+        for (int k = 0; k < MAILS; k++) {
+            const int on = k == sel;
+            const sfield_t ty = sav3_at(&sav3e_mail[13], sav3_mail_base(k)), au = sav3_at(&sav3e_mail[9], sav3_mail_base(k));
+            char v[16], a[10];
+            const uint32_t t = sav3_get(&s_save, &ty);
+            if (t) romdata_item_name(&s_rd, (uint16_t)t, v); else { v[0] = '-'; v[1] = 0; }
+            g3_decode(sav3_block(&s_save, &au) + au.f.off, 7, a);
+            put(0, 1 + k, on ? PAL_SEL : PAL_DIM, k < 6 ? "Party" : "PC");
+            fmt_u(buf, (uint32_t)(k < 6 ? k + 1 : k - 5), 2);
+            put(5, 1 + k, on ? PAL_SEL : PAL_DIM, buf);
+            putn(8, 1 + k, on ? PAL_SEL : PAL_FIELD, v, 13);
+            putn(21, 1 + k, on ? PAL_SEL : PAL_FIELD, t ? a : "", 9);
+        }
+        footer("A:open  B:back");
+        const int k = wait_key();
+        if (k & KEY_B) return;
+        if (k & KEY_UP) sel = (sel + MAILS - 1) % MAILS;
+        if (k & KEY_DOWN) sel = (sel + 1) % MAILS;
+        if (k & KEY_A) list_screen(sel < 6 ? "Party mail" : "PC mail", sav3e_mail, sav3e_mail_count, SCR_MISC, sav3_mail_base(sel));
+    }
+}
 
 /* The daycare's two Pokemon, each opened in the editor as a box record. */
 static void daycare_screen(void) {
@@ -809,9 +838,9 @@ static void events_screen(void) {
 }
 
 static const char *const sav_items[] = {"Trainer info", "Bag", "Pokedex", "Boxes", "Event flags",
-                                        "Roamer, clock, daycare", "Daycare", "Pokeblocks",
+                                        "Misc: roamer, clock, swarm", "Daycare", "Pokeblocks", "Mailbox",
                                         "Write to cartridge", "Undo all edits"};
-#define SAV_ITEMS 10
+#define SAV_ITEMS 11
 
 static void draw_sav(int sel) {
     cls();
@@ -844,7 +873,7 @@ static void draw_sav(int sel) {
     put(9, 6, PAL_TEXT, buf);
     put(14, 6, s_rd.species_names ? PAL_DIM : PAL_WARN, s_rd.species_names ? "names: ROM" : "no names");
     for (int k = 0; k < SAV_ITEMS; k++) putn(1, 8 + k, k == sel ? PAL_SEL : PAL_FIELD, sav_items[k], 28);
-    if (!sav3_supported(&s_save)) put(1, 18, PAL_WARN, "The SAV editors: Emerald only");
+    if (!sav3_supported(&s_save)) put(1, 7, PAL_WARN, "The SAV editors: Emerald only");
     footer(s_dirty ? "Edits are not written yet." : "A:choose  SEL:tab");
 }
 
@@ -887,8 +916,9 @@ static void home(void) {
             if ((k & KEY_A) && ssel == 5 && ok) misc_screen();
             if ((k & KEY_A) && ssel == 6 && ok) daycare_screen();
             if ((k & KEY_A) && ssel == 7 && ok) blocks_screen();
-            if ((k & KEY_A) && ssel == 8 && confirm("Write the save to the game?")) write_save();
-            if ((k & KEY_A) && ssel == 9 && s_dirty && confirm("Undo every edit?")) load_or_fail();
+            if ((k & KEY_A) && ssel == 8 && ok) mail_screen();
+            if ((k & KEY_A) && ssel == 9 && confirm("Write the save to the game?")) write_save();
+            if ((k & KEY_A) && ssel == 10 && s_dirty && confirm("Undo every edit?")) load_or_fail();
         }
     }
 }
