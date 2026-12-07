@@ -23,7 +23,7 @@ proposed upstream.
 | 1d5b6db | PKHeX's layout in dark mode: Home tabs (Box grid, Party, SAV); the editor's Main/Met/Stats/Moves/OT tabs |
 | 774b8fb, 3f6abd8 | `src/sav3.c`: trainer info and the bag (Emerald), the security key; their screens |
 | a180b19, 279d0a3 | Pokédex (National Dex, seen in all three places), box names and wallpapers, event flags and variables; their screens |
-| (this commit) | the roamer, the clock, the daycare (its two Pokémon in the editor, EXP, seed), the Pokéblock case; their screens |
+| f2c88a6 | the roamer, the clock, the daycare (its two Pokémon in the editor, EXP, seed), the Pokéblock case; their screens |
 
 Earlier, from the audits: 163f4b0 (save integrity), 14da2e1 (flash driver
 tests), ecf1ef4 (the oracle's Makefile rule).
@@ -41,7 +41,7 @@ mGBA built by gbagate's harness:
 | `make -C gba fields-oracle` | 83 PK3 fields read by PKHeX as set |
 | `make -C gba sav-oracle` | 30 trainer, dex, box, event, roamer, clock, daycare and Pokéblock values and 6 pouches read by PKHeX as set |
 | `make -C gba mgba-oracle ROM=<Emerald> GBAGATE=<gbagate>` | all checks pass: Emerald writes a save; the editor makes every kind of edit above by key presses and writes it; the flash is checked by the test's own reader (every other byte unchanged) and by PKHeX; a fresh Emerald continues from it with the edits |
-| CI (`.github/workflows/gba.yml`) | success on 1d5b6db, 4417791, 774b8fb, 3f6abd8, a180b19; 279d0a3 was running when this was written |
+| CI (`.github/workflows/gba.yml`) | success on 1d5b6db, 4417791, 774b8fb, 3f6abd8, a180b19, 279d0a3 (run 47922509700), 1eba204 (run 47922663382); f2c88a6 and after: see the Actions tab |
 
 CI runs `make test`, the multiboot build, `fields-oracle` and `sav-oracle`.
 The mGBA test is not in CI: it needs a ROM, which is never committed, and
