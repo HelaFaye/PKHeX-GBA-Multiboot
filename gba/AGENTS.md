@@ -1,0 +1,48 @@
+# gba/AGENTS.md
+
+Adds to the repository's root `AGENTS.md` for this subtree: the on-GBA save
+editor, C for a multiboot image, separate from the C# PKHeX application.
+
+## Read first
+`README.md` (what it does, its layout) and `PROGRESS.md` (progress and
+handoff: update it at the end of each session that advances the editor).
+
+## Build and test (verified 2026-12-07)
+- `make -C gba test`: host tests of the portable core, with ASan and UBSan:
+  - `test_core`: saves, records, edits, growth, ROM tables;
+  - `test_flash`: the flash driver on a model of both 128 KB chip families,
+    with faults;
+  - `test_fields`: the field engine.
+- `make -C gba test ROM=<emerald.gba> SYM=<pokeemerald.sym>`: also checks the
+  ROM tables, icons and National Dex table against pret's symbols.
+- `make -C gba`: `build/editor.mb`, the multiboot image (arm-none-eabi-gcc;
+  at most 256 KB).
+- `make -C gba fields-oracle`, `make -C gba sav-oracle`: PKHeX.Core itself
+  (`test/oracle`, .NET 10) reads what the editor's core wrote. No ROM is
+  needed; CI runs both.
+- `make -C gba mgba-oracle ROM=<emerald.gba> GBAGATE=<gbagate checkout>`:
+  - the exact multiboot image runs in mGBA on a save Emerald writes itself;
+  - the edits are made by key presses;
+  - the result is checked by the test's own reader, by PKHeX, and by Emerald
+    loading it.
+
+  It needs gbagate's mGBA harness built (`test/mgba`, `build/libmgba_shim.so`,
+  `build/ref/pokeemerald.sym`), so it does not run in CI.
+
+## Rules for this subtree
+- **The game's data:** offsets and layouts come from PKHeX.Core's source in
+  this repository, or from pret's decompilations, and the file says which.
+  Each new editor gets an oracle check (PKHeX reads back what it wrote), and a
+  key-press step in the mGBA test.
+- **Integrity:**
+  - edits stay in RAM until Write to cartridge;
+  - `g3_commit` writes only the slot the game did not load, and reads it all
+    back;
+  - a failure keeps the edits and the old slot.
+
+  Keep it so.
+- **Nothing of the game's in the repository:** names, stats and icons are read
+  from the cartridge at run time. Never commit a ROM, a save made from one, or
+  artwork.
+- **The mGBA test's every-byte check:** a new edit must widen its list of
+  edited ranges deliberately, not by loosening the check.

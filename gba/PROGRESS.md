@@ -1,0 +1,78 @@
+# gba/: progress and handoff
+
+The record of the on-GBA save editor's work: what is done, how it was
+checked, what is not verified, and what is next. Newest first. Read
+`README.md` (what the editor is and does) and `AGENTS.md` (how to build and
+test it) with it.
+
+## 2026-12-07: the full PKHeX port, under way
+
+**Branch** `gba-editor` of HelaFaye/pkhex-gba-multiboot. **Head when written**
+`279d0a3`; the editor's commits since the last entry are listed below.
+`master` is PKHeX as upstream has it; this branch merges kwsch/master in from
+time to time (the owner does), and `gba/` is a downstream addition, not
+proposed upstream.
+
+### Done (each with its commit)
+
+| commit | what |
+|---|---|
+| 8d72a74 | `src/fields.c`: the field engine; every PK3 field of PKHeX's editor tabs (84), offsets from PKHeX.Core's PK3.cs |
+| f636cec | **All fields** on the GBA (SELECT on a Pokémon) |
+| 5818526 | Pokémon and item icons read from the cartridge (`romdata`), LZ77 |
+| 1d5b6db | PKHeX's layout in dark mode: Home tabs (Box grid, Party, SAV); the editor's Main/Met/Stats/Moves/OT tabs |
+| 774b8fb, 3f6abd8 | `src/sav3.c`: trainer info and the bag (Emerald), the security key; their screens |
+| a180b19, 279d0a3 | Pokédex (National Dex, seen in all three places), box names and wallpapers, event flags and variables; their screens |
+
+Earlier, from the audits: 163f4b0 (save integrity), 14da2e1 (flash driver
+tests), ecf1ef4 (the oracle's Makefile rule).
+
+### How it was checked (observed results)
+
+Run in this session's Linux container. GCC 13 (host),
+arm-none-eabi-gcc (Ubuntu's), .NET SDK 10.0.115 (Ubuntu's `dotnet-sdk-10.0`),
+mGBA built by gbagate's harness:
+
+| command | result |
+|---|---|
+| `make -C gba test` | test_core 79 checks, test_flash 102, test_fields 164: all pass |
+| `make -C gba test ROM=<Emerald> SYM=<pokeemerald.sym>` | test_core 109 checks: all pass (ROM tables, icons, National Dex table, experience tables) |
+| `make -C gba fields-oracle` | 83 PK3 fields read by PKHeX as set |
+| `make -C gba sav-oracle` | 23 trainer, dex, box and event values and 6 pouches read by PKHeX as set |
+| `make -C gba mgba-oracle ROM=<Emerald> GBAGATE=<gbagate>` | all checks pass: Emerald writes a save; the editor makes every kind of edit above by key presses and writes it; the flash is checked by the test's own reader (every other byte unchanged) and by PKHeX; a fresh Emerald continues from it with the edits |
+| CI (`.github/workflows/gba.yml`) | success on 1d5b6db, 4417791, 774b8fb, 3f6abd8, a180b19; 279d0a3 was running when this was written |
+
+CI runs `make test`, the multiboot build, `fields-oracle` and `sav-oracle`.
+The mGBA test is not in CI: it needs a ROM, which is never committed, and
+gbagate's mGBA harness.
+
+### Not verified
+
+- **Hardware:** nothing has run on a real GBA, and nothing has been sent by a
+  real gbagate board.
+- **Other games:** Ruby, Sapphire, FireRed and LeafGreen are untested, with
+  no ROM here. Trainer info, the bag and the event flags have Emerald's
+  layout only, and say so on other games.
+- **The editor and PKHeX:** where they agree, it is checked only through the
+  oracle for the fields listed. Legality is reported by PKHeX in the oracle's
+  output, but the editor has no checker of its own yet.
+
+### Next, in order
+
+1. The rest of PKHeX's Gen 3 editors, each with an oracle check:
+   - mail;
+   - Hall of Fame;
+   - Battle Frontier (symbols, streaks, Battle Points done);
+   - roamer;
+   - RTC;
+   - Pokéblocks;
+   - daycare;
+   - Trainer Hill;
+   - records, decorations, paintings, the trendy word, swarms.
+2. Box management: move, clone and delete, and `.pk3` import and export
+   through the board.
+3. A legality checker: PID/IV methods, EVs, moves.
+4. Planned, not to start yet: secret bases (with controls made for the GBA),
+   and planted berries.
+5. Ruby/Sapphire and FireRed/LeafGreen layouts, when saves to test them on
+   are available.
