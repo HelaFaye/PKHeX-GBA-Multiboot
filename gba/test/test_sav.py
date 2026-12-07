@@ -51,6 +51,12 @@ def main(path, oracle):
                       [[0x100 + k for k in range(9)], 'ALISHA', 1111, 2222, 25, 122]),
         'other mail untouched': (all(x['type'] == 0 for k, x in enumerate(e['mail']) if k != 7), True),
     })
+    bad = [x for x in e['frontier'] if x[4] != (1000 + 10 * x[0] + 100 * x[1] + x[2] * 3 + x[3] * 1000 % 7000) & 0xFFFF]
+    want.update({
+        'frontier records (%d)' % len(e['frontier']): ((len(e['frontier']), bad[:3]), (66, [])),
+    })
+    sym = {0x8C4 + 2 * f for f in range(7)} | {0x8C5 + 2 * f for f in range(7) if f & 1}
+    want['flags'] = (want['flags'][0], sorted(set(want['flags'][1]) | sym))
     pouches = {p['type']: p['items'] for p in j['pouches']}
     want_items = {'Items': [[13, 42], [17, 5]], 'KeyItems': [[259, 1]], 'Balls': [[4, 77]], 'TMHMs': [[289, 3]],
                   'Berries': [[133, 500]], 'PCItems': [[1, 999]]}

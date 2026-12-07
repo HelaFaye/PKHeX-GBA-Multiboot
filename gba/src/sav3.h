@@ -84,6 +84,24 @@ uint8_t *sav3_daycare_mon(g3_save_t *s, int slot);
 #define POKEBLOCKS 40
 uint8_t *sav3_pokeblock(g3_save_t *s, int k);
 
+/* The Battle Frontier (BattleFrontier3, SaveBlock2 + 0xCDC): each facility's
+ * u16 records, by battle mode (Singles, Doubles, Multi, Linked: as many as
+ * the facility has), level class (Lv. 50, Open) and stat, at the offsets
+ * PKHeX computes; and its symbols, event flags 0x8C4 + 2 * facility (Silver)
+ * and + 1 (Gold). */
+enum { BF_TOWER, BF_DOME, BF_PALACE, BF_ARENA, BF_FACTORY, BF_PIKE, BF_PYRAMID, BF_FACILITIES };
+enum { BF_CHAMPS, BF_CUR, BF_CUR_SWAP, BF_REC_CLEARED, BF_REC, BF_REC_SWAP };
+extern const char *const bf_facility_names[BF_FACILITIES];
+extern const char *const bf_stat_names[6];
+int bf_modes(int facility);
+/* The valid stats of a facility, into out (at most 4); returns how many. */
+int bf_stats(int facility, uint8_t out[4]);
+/* A record's offset in the Frontier block, or -1. */
+int bf_offset(int facility, int mode, int level50_or_open, int stat);
+uint16_t sav3_bf_get(g3_save_t *s, int offset);
+void sav3_bf_set(g3_save_t *s, int offset, uint16_t v);
+int bf_symbol_flag(int facility, int gold);
+
 #define POUCHES 6
 extern const pouch_t sav3e_pouches[POUCHES];
 void sav3_item_get(g3_save_t *s, const pouch_t *p, int slot, uint16_t *item, uint16_t *count);

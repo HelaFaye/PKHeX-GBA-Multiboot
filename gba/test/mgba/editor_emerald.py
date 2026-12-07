@@ -380,6 +380,12 @@ def main(rom, mb_path, out):
     e.shot(os.path.join(out, '5i-mail.png'))
     key(e, B)
     key(e, B)
+    key(e, DOWN)                                 # Battle Frontier
+    key(e, A)
+    check('the Battle Frontier opens, on the Tower', status(e)['screen'] == 18 and status(e)['etab'] == 0)
+    key(e, RIGHT, 7)                             # Single Lv50 streak + 7
+    e.shot(os.path.join(out, '5j-frontier.png'))
+    key(e, B)
     key(e, DOWN)                                 # Write to cartridge
     key(e, A)
     check('asked to confirm', status(e)['screen'] == 5)
@@ -438,7 +444,10 @@ def main(rom, mb_path, out):
               (0x28, 1), (0x5C, 1), (0xF80 + 0x988, 1), (0xF80 + 0x3B24, 1),   # No. 003: caught, seen x3
               (WALLPAPER0, 1), (0xF80 + 0x1270, 1), (0xF80 + 0x139C + 2, 2),   # wallpaper, flag 1, var 1
               (0xF80 + 0x31DC + 12, 1), (0xF80 + 0x848, 2),                     # roamer level; block 1
-              (0xF80 + 0x2BE0, 2)]                                              # party mail 1, word 1
+              (0xF80 + 0x2BE0, 2),                                              # party mail 1, word 1
+              (0xCDC + 4, 2)]                                                   # Tower Single Lv50 streak
+    t0, t1 = (struct.unpack('<H', d[0xCDC + 4:0xCDC + 6])[0] for d in (data0, data1))
+    check('Battle Frontier: the Tower\'s Single Lv50 streak + 7 (%d -> %d)' % (t0, t1), t1 == (t0 + 7) & 0xFFFF)
     w0, w1 = (struct.unpack('<H', d[0xF80 + 0x2BE0:0xF80 + 0x2BE2])[0] for d in (data0, data1))
     check('Mailbox: party mail 1, word 1 + 1 (%#x -> %#x)' % (w0, w1), w1 == (w0 + 1) & 0xFFFF)
     check('Misc: the roamer\'s level + 1 (%d -> %d)' % (data0[0xF80 + 0x31DC + 12], data1[0xF80 + 0x31DC + 12]),
@@ -533,6 +542,9 @@ def main(rom, mb_path, out):
             check('PKHeX: the roamer\'s level + 1, the first Pokeblock colour 3 spicy 10, the rest as they were',
                   a['emerald']['roamer']['level'] == b['emerald']['roamer']['level'] + 1 and
                   a['emerald']['pokeblocks'][0][:2] == [3, 10] and a['emerald']['pokeblocks'][1:] == b['emerald']['pokeblocks'][1:])
+            fra, frb = a['emerald']['frontier'], b['emerald']['frontier']
+            check('PKHeX: the Tower\'s Single Lv50 streak + 7, every other Frontier record as it was',
+                  fra[0][:4] == [0, 0, 0, 1] and fra[0][4] == frb[0][4] + 7 and fra[1:] == frb[1:])
             ma, mb_ = a['emerald']['mail'], b['emerald']['mail']
             check('PKHeX: party mail 1, word 1 + 1; every other mail as it was',
                   ma[0]['words'][0] == (mb_[0]['words'][0] + 1) & 0xFFFF and ma[0]['words'][1:] == mb_[0]['words'][1:] and

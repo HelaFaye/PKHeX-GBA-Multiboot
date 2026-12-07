@@ -207,3 +207,42 @@ sfield_t sav3_at(const sfield_t *f, uint32_t base) {
     g.f.off = (uint16_t)(g.f.off + base);
     return g;
 }
+
+/* ---- the Battle Frontier: PKHeX's BattleFrontier3.GetStatOffset ---- */
+const char *const bf_facility_names[BF_FACILITIES] = {"Tower", "Dome", "Palace", "Arena", "Factory", "Pike", "Pyramid"};
+const char *const bf_stat_names[6] = {"Champs", "Streak", "Swaps", "Cleared", "Best", "BestSwap"};
+
+int bf_modes(int f) { return f == BF_TOWER ? 4 : (f == BF_DOME || f == BF_PALACE || f == BF_FACTORY) ? 2 : 1; }
+
+int bf_stats(int f, uint8_t out[4]) {
+    int n = 0;
+    out[n++] = BF_CUR;
+    out[n++] = BF_REC;
+    if (f == BF_DOME) out[n++] = BF_CHAMPS;
+    if (f == BF_FACTORY) { out[n++] = BF_CUR_SWAP; out[n++] = BF_REC_SWAP; }
+    if (f == BF_PIKE) out[n++] = BF_REC_CLEARED;
+    return n;
+}
+
+int bf_offset(int f, int mode, int rec, int stat) {
+    if (mode >= bf_modes(f) || rec > 1) return -1;
+    int base = -1;
+    switch (f) {
+    case BF_TOWER: base = stat == BF_CUR ? 0x004 : stat == BF_REC ? 0x014 : -1; break;
+    case BF_DOME: base = stat == BF_CUR ? 0x030 : stat == BF_REC ? 0x038 : stat == BF_CHAMPS ? 0x040 : -1; break;
+    case BF_PALACE: base = stat == BF_CUR ? 0x0EC : stat == BF_REC ? 0x0F4 : -1; break;
+    case BF_ARENA: base = stat == BF_CUR ? 0x0FE : stat == BF_REC ? 0x102 : -1; break;
+    case BF_FACTORY:
+        base = stat == BF_CUR ? 0x106 : stat == BF_REC ? 0x10E : stat == BF_CUR_SWAP ? 0x116 : stat == BF_REC_SWAP ? 0x11E : -1;
+        break;
+    case BF_PIKE: base = stat == BF_CUR ? 0x128 : stat == BF_REC ? 0x12C : stat == BF_REC_CLEARED ? 0x130 : -1; break;
+    case BF_PYRAMID: base = stat == BF_CUR ? 0x13E : stat == BF_REC ? 0x142 : -1; break;
+    }
+    if (base < 0) return -1;
+    /* Arena, Pike and Pyramid have one mode: their records are 2 apart */
+    return (f == BF_ARENA || f == BF_PIKE || f == BF_PYRAMID) ? base + 2 * rec : base + 4 * mode + 2 * rec;
+}
+
+uint16_t sav3_bf_get(g3_save_t *s, int o) { const uint8_t *p = g3_sb2(s) + 0xCDC + o; return (uint16_t)(p[0] | p[1] << 8); }
+void sav3_bf_set(g3_save_t *s, int o, uint16_t v) { uint8_t *p = g3_sb2(s) + 0xCDC + o; p[0] = (uint8_t)v; p[1] = (uint8_t)(v >> 8); }
+int bf_symbol_flag(int f, int gold) { return 0x860 + 0x64 + 2 * f + (gold ? 1 : 0); }

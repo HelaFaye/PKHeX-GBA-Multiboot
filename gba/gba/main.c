@@ -53,7 +53,7 @@ static char s_code[5];
 static int s_dirty;
 
 enum { SCR_MON = 3, SCR_NAME, SCR_CONFIRM, SCR_ERROR, SCR_FIELDS, SCR_HOME, SCR_TRAINER, SCR_BAG,
-       SCR_DEX, SCR_BOXES, SCR_EVENTS, SCR_MISC, SCR_DAYCARE, SCR_BLOCKS, SCR_MAIL };
+       SCR_DEX, SCR_BOXES, SCR_EVENTS, SCR_MISC, SCR_DAYCARE, SCR_BLOCKS, SCR_MAIL, SCR_FRONTIER };
 
 static char buf[32];
 
@@ -720,6 +720,73 @@ static void blocks_screen(void) {
     }
 }
 
+/* The Battle Frontier: a tab a facility (L/R), its records and symbols, as
+ * PKHeX's Frontier editor. */
+static void frontier_screen(void) {
+    static const char *const modes[4] = {"Single", "Double", "Multi", "Link"};
+    int f = 0, sel = 0, top = 0;
+    for (;;) {
+        /* the rows: each valid (stat, mode, level), then Silver and Gold */
+        int16_t offs[40];
+        uint8_t st[4], rm[40], rr[40], rs[40];
+        int n = 0;
+        const int ns = bf_stats(f, st);
+        for (int k = 0; k < ns; k++)
+            for (int m = 0; m < bf_modes(f); m++)
+                for (int r = 0; r < 2; r++) {
+                    offs[n] = (int16_t)bf_offset(f, m, r, st[k]);
+                    rm[n] = (uint8_t)m; rr[n] = (uint8_t)r; rs[n] = st[k];
+                    n++;
+                }
+        const int rows = n + 2;
+        if (sel >= rows) sel = rows - 1;
+        if (sel < top) top = sel;
+        if (sel >= top + 16) top = sel - 15;
+        g_status.screen = SCR_FRONTIER;
+        g_status.etab = (uint32_t)f;
+        g_status.erow = (uint32_t)sel;
+        cls();
+        fill(0, 0, 30, 1, PAL_TABOFF);
+        putn(0, 0, PAL_TAB, bf_facility_names[f], 9);
+        put(10, 0, PAL_TABOFF, "L/R: facility");
+        for (int i = 0; i < 16 && top + i < rows; i++) {
+            const int row = top + i, on = row == sel;
+            char label[24];
+            int k = 0;
+            if (row < n) {
+                const char *a = modes[rm[row]], *b = rr[row] ? " Open " : " Lv50 ", *c = bf_stat_names[rs[row]];
+                while (*a) label[k++] = *a++;
+                while (*b) label[k++] = *b++;
+                while (*c && k < 22) label[k++] = *c++;
+                label[k] = 0;
+                fmt_u(buf, sav3_bf_get(&s_save, offs[row]), 5);
+            } else {
+                const int gold = row == n + 1;
+                const char *a = gold ? "Gold symbol" : "Silver symbol";
+                while (*a) label[k++] = *a++;
+                label[k] = 0;
+                buf[0] = 0;
+                const char *v = sav3_flag(&s_save, bf_symbol_flag(f, gold)) ? "  Yes" : "   No";
+                for (int j = 0; j < 6; j++) buf[j] = v[j];
+            }
+            putn(0, 2 + i, on ? PAL_SEL : PAL_TEXT, label, 22);
+            putn(22, 2 + i, on ? PAL_SEL : PAL_FIELD, buf, 8);
+        }
+        footer("<>:1 A+<>:10 L/R:facility B");
+        const int k = wait_key();
+        if (k & KEY_B) return;
+        if (k & KEY_R) { f = (f + 1) % BF_FACILITIES; sel = top = 0; continue; }
+        if (k & KEY_L) { f = (f + BF_FACILITIES - 1) % BF_FACILITIES; sel = top = 0; continue; }
+        if (k & KEY_UP) sel = (sel + rows - 1) % rows;
+        if (k & KEY_DOWN) sel = (sel + 1) % rows;
+        const int d = step_of(k);
+        if (!d) continue;
+        if (sel < n) sav3_bf_set(&s_save, offs[sel], (uint16_t)(sav3_bf_get(&s_save, offs[sel]) + d));
+        else { const int fl = bf_symbol_flag(f, sel == n + 1); sav3_set_flag(&s_save, fl, !sav3_flag(&s_save, fl)); }
+        s_dirty = 1;
+    }
+}
+
 /* A list's window: keep sel within the rows shown. */
 static void scroll(int sel, int *top, int rows) {
     if (sel < *top) *top = sel;
@@ -839,8 +906,9 @@ static void events_screen(void) {
 
 static const char *const sav_items[] = {"Trainer info", "Bag", "Pokedex", "Boxes", "Event flags",
                                         "Misc: roamer, clock, swarm", "Daycare", "Pokeblocks", "Mailbox",
+                                        "Battle Frontier",
                                         "Write to cartridge", "Undo all edits"};
-#define SAV_ITEMS 11
+#define SAV_ITEMS 12
 
 static void draw_sav(int sel) {
     cls();
@@ -872,8 +940,8 @@ static void draw_sav(int sel) {
     fmt_hex(buf, g_status.chip_id, 4);
     put(9, 6, PAL_TEXT, buf);
     put(14, 6, s_rd.species_names ? PAL_DIM : PAL_WARN, s_rd.species_names ? "names: ROM" : "no names");
-    for (int k = 0; k < SAV_ITEMS; k++) putn(1, 8 + k, k == sel ? PAL_SEL : PAL_FIELD, sav_items[k], 28);
-    if (!sav3_supported(&s_save)) put(1, 7, PAL_WARN, "The SAV editors: Emerald only");
+    for (int k = 0; k < SAV_ITEMS; k++) putn(1, 7 + k, k == sel ? PAL_SEL : PAL_FIELD, sav_items[k], 28);
+    if (!sav3_supported(&s_save)) put(1, 1, PAL_WARN, "The SAV editors: Emerald only");
     footer(s_dirty ? "Edits are not written yet." : "A:choose  SEL:tab");
 }
 
@@ -917,8 +985,9 @@ static void home(void) {
             if ((k & KEY_A) && ssel == 6 && ok) daycare_screen();
             if ((k & KEY_A) && ssel == 7 && ok) blocks_screen();
             if ((k & KEY_A) && ssel == 8 && ok) mail_screen();
-            if ((k & KEY_A) && ssel == 9 && confirm("Write the save to the game?")) write_save();
-            if ((k & KEY_A) && ssel == 10 && s_dirty && confirm("Undo every edit?")) load_or_fail();
+            if ((k & KEY_A) && ssel == 9 && ok) frontier_screen();
+            if ((k & KEY_A) && ssel == 10 && confirm("Write the save to the game?")) write_save();
+            if ((k & KEY_A) && ssel == 11 && s_dirty && confirm("Undo every edit?")) load_or_fail();
         }
     }
 }

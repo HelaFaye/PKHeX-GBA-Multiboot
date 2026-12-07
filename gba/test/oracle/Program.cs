@@ -111,6 +111,7 @@ var json = new {
             words = Enumerable.Range(0, 9).Select(w => (int)m.GetMessage(w / 3, w % 3)).ToArray(),
             author = m.AuthorName, tid = (int)m.AuthorTID, sid = (int)m.AuthorSID, species = (int)m.AppearPKM,
             type = m.MailType }).ToArray(),
+        frontier = GetFrontier(e),
         flags_set = Enumerable.Range(0, e.LargeBlock.EventFlagCount).Where(e.LargeBlock.GetEventFlag).ToArray(),
         vars_set = Enumerable.Range(0, e.LargeBlock.EventWorkCount).Where(i => e.LargeBlock.GetWork(i) != 0)
             .Select(i => new[] { i, (int)e.LargeBlock.GetWork(i) }).ToArray(),
@@ -125,3 +126,19 @@ var json = new {
 };
 Console.WriteLine(JsonSerializer.Serialize(json, new JsonSerializerOptions { WriteIndented = true }));
 return 0;
+
+// every valid Frontier record, as [facility, mode, record, stat, value]
+static int[][] GetFrontier(SAV3E e)
+{
+    var list = new List<int[]>();
+    var bf = e.SmallBlock.BattleFrontier;
+    for (int f = 0; f < 7; f++)
+    {
+        var fac = (BattleFrontierFacility3)f;
+        foreach (var st in BattleFrontier3.GetValidStats(fac))
+            for (int m = 0; m < BattleFrontier3.GetModeCount(fac); m++)
+                for (int r = 0; r < 2; r++)
+                    list.Add(new[] { f, m, r, (int)st, (int)bf.GetStat(fac, (BattleFrontierBattleMode3)m, (BattleFrontierRecordType3)r, st) });
+    }
+    return list.ToArray();
+}

@@ -134,6 +134,24 @@ int main(int argc, char **argv) {
             sav3_set(&s, &f, j < 9 ? 0x100u + (uint32_t)j : j == 10 ? 1111 : j == 11 ? 2222 : j == 12 ? 25 : 122);
         }
     }
+    /* the Frontier: every valid record a distinct value, and every symbol */
+    int bf_n = 0;
+    for (int f = 0; f < BF_FACILITIES; f++) {
+        uint8_t st[4];
+        const int ns = bf_stats(f, st);
+        for (int k = 0; k < ns; k++)
+            for (int m = 0; m < bf_modes(f); m++)
+                for (int r = 0; r < 2; r++) {
+                    const int o = bf_offset(f, m, r, st[k]);
+                    if (o < 0) { printf("no offset %d %d %d %d\n", f, m, r, st[k]); fails++; continue; }
+                    sav3_bf_set(&s, o, (uint16_t)(1000 + 10 * f + 100 * m + r * 3 + st[k] * 1000 % 7000));
+                    bf_n++;
+                }
+        sav3_set_flag(&s, bf_symbol_flag(f, 0), 1);
+        sav3_set_flag(&s, bf_symbol_flag(f, 1), f & 1);
+    }
+    snprintf(msg, sizeof msg, "the Frontier: %d records set", bf_n);
+    CHECK(msg, bf_n == 66);
     const uint8_t blk0[8] = {3, 10, 20, 30, 40, 50, 60, 0}, blk39[8] = {12, 255, 0, 0, 0, 0, 99, 0};
     memcpy(sav3_pokeblock(&s, 0), blk0, 8);
     memcpy(sav3_pokeblock(&s, 39), blk39, 8);

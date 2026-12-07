@@ -58,6 +58,9 @@ on .NET, and this program is C for a 16 MHz ARM7 with 256 KB of RAM.
        feel. START picks the column.
      - **Mailbox:** the party's 6 mails and the PC's 10, each with its nine
        Easy Chat words, author, IDs, Pokémon and mail type.
+     - **Battle Frontier:** a tab a facility (L/R). Every record PKHeX edits
+       (streaks, bests, Dome championships, Factory swaps, Pike clears), by
+       mode and level class, and the Silver and Gold symbols.
      - **Write to cartridge** writes every edit after you confirm.
      - **Undo all edits** reads the save again.
 
