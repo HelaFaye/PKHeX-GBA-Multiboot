@@ -27,7 +27,7 @@ proposed upstream.
 | 34b7f4a | `test/no_assets.py`: no sprite of the ROM's may be packed into the image (sprites are read from the cartridge at run time) |
 | 3355f60 | mail (16), the swarm, gift ribbons; the Mailbox screen |
 | 3bfcb72 | the Battle Frontier: all 66 records (PKHeX's offset rules) and the 14 symbols; its screen |
-| (next commit) | `src/slots.c`: move, clone and delete between boxes, the party and the daycare, with PKHeX's format changes; START's slot menu |
+| 7bb600d | `src/slots.c`: move, clone and delete between boxes, the party and the daycare, with PKHeX's format changes; START's slot menu |
 
 Earlier, from the audits: 163f4b0 (save integrity), 14da2e1 (flash driver
 tests), ecf1ef4 (the oracle's Makefile rule).
