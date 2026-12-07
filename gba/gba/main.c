@@ -52,7 +52,8 @@ static romdata_t s_rd;
 static char s_code[5];
 static int s_dirty;
 
-enum { SCR_MON = 3, SCR_NAME, SCR_CONFIRM, SCR_ERROR, SCR_FIELDS, SCR_HOME, SCR_TRAINER, SCR_BAG };
+enum { SCR_MON = 3, SCR_NAME, SCR_CONFIRM, SCR_ERROR, SCR_FIELDS, SCR_HOME, SCR_TRAINER, SCR_BAG,
+       SCR_DEX, SCR_BOXES, SCR_EVENTS };
 
 static char buf[32];
 
@@ -623,8 +624,126 @@ static void bag_screen(void) {
     }
 }
 
-static const char *const sav_items[] = {"Trainer info", "Bag", "Write to cartridge", "Undo all edits"};
-#define SAV_ITEMS 4
+/* A list's window: keep sel within the rows shown. */
+static void scroll(int sel, int *top, int rows) {
+    if (sel < *top) *top = sel;
+    if (sel >= *top + rows) *top = sel - rows + 1;
+}
+
+/* The Pokedex, by National Dex number, as PKHeX's: seen and caught. */
+static void dex_screen(void) {
+    int sel = 0, top = 0;
+    for (;;) {
+        scroll(sel, &top, 16);
+        g_status.screen = SCR_DEX;
+        g_status.erow = (uint32_t)sel;
+        header("Pokedex");
+        put(22, 1, PAL_DIM, "Seen Got");
+        for (int r = 0; r < 16 && top + r < DEX_MAX; r++) {
+            const int n = top + r + 1, on = top + r == sel;
+            char nm[12];
+            fmt_u(buf, (uint32_t)n, 3);
+            if (buf[0] == ' ') buf[0] = '0';
+            if (buf[1] == ' ') buf[1] = '0';
+            putn(0, 2 + r, on ? PAL_SEL : PAL_DIM, buf, 4);
+            romdata_species_name(&s_rd, romdata_species_of_national(&s_rd, (uint16_t)n), nm);
+            putn(4, 2 + r, on ? PAL_SEL : PAL_TEXT, nm, 18);
+            putn(22, 2 + r, on ? PAL_SEL : PAL_FIELD, sav3_dex_seen(&s_save, n) ? " Yes" : "  - ", 5);
+            putn(27, 2 + r, on ? PAL_SEL : PAL_FIELD, sav3_dex_caught(&s_save, n) ? "Yes" : " - ", 3);
+        }
+        footer("A:caught ST:seen <>:page B");
+        const int k = wait_key();
+        if (k & KEY_B) return;
+        if (k & KEY_UP) sel = (sel + DEX_MAX - 1) % DEX_MAX;
+        if (k & KEY_DOWN) sel = (sel + 1) % DEX_MAX;
+        if (k & KEY_RIGHT) sel = (sel + 16) % DEX_MAX;
+        if (k & KEY_LEFT) sel = (sel + DEX_MAX - 16) % DEX_MAX;
+        const int n = sel + 1;
+        if (k & KEY_A) {                              /* caught implies seen, as in the game */
+            const int c = !sav3_dex_caught(&s_save, n);
+            sav3_dex_set_caught(&s_save, n, c);
+            if (c) sav3_dex_set_seen(&s_save, n, 1);
+            s_dirty = 1;
+        }
+        if (k & KEY_START) { sav3_dex_set_seen(&s_save, n, !sav3_dex_seen(&s_save, n)); s_dirty = 1; }
+    }
+}
+
+/* The 14 boxes: names and wallpapers, as PKHeX's box layout. */
+static void boxes_screen(void) {
+    int sel = 0;
+    for (;;) {
+        g_status.screen = SCR_BOXES;
+        g_status.erow = (uint32_t)sel;
+        header("Boxes");
+        put(16, 1, PAL_DIM, "Wallpaper");
+        for (int b = 0; b < G3_BOXES; b++) {
+            const int on = b == sel;
+            char nm[10];
+            g3_decode(g3_box_name(&s_save, b), 8, nm);
+            fmt_u(buf, (uint32_t)b + 1, 2);
+            putn(0, 2 + b, on ? PAL_SEL : PAL_DIM, buf, 3);
+            putn(3, 2 + b, on ? PAL_SEL : PAL_FIELD, nm, 12);
+            fmt_u(buf, *sav3_box_wallpaper(&s_save, b), 3);
+            putn(16, 2 + b, on ? PAL_SEL : PAL_FIELD, buf, 9);
+        }
+        footer("A:rename <>:wallpaper B:back");
+        const int k = wait_key();
+        if (k & KEY_B) return;
+        if (k & KEY_UP) sel = (sel + G3_BOXES - 1) % G3_BOXES;
+        if (k & KEY_DOWN) sel = (sel + 1) % G3_BOXES;
+        const int d = step_of(k);
+        if (d) { uint8_t *w = sav3_box_wallpaper(&s_save, sel); *w = (uint8_t)(*w + d); s_dirty = 1; }
+        if (k & KEY_A) {
+            uint8_t nm[9];
+            mem_copy(nm, g3_box_name(&s_save, sel), 9);
+            if (name_editor(nm, 8, "Box name")) {
+                mem_copy(g3_box_name(&s_save, sel), nm, 8);
+                g3_box_name(&s_save, sel)[8] = 0xFF;  /* the end of string the game reads */
+                s_dirty = 1;
+            }
+        }
+    }
+}
+
+/* Event flags and variables, raw, as PKHeX's Event Flags editor. */
+static void events_screen(void) {
+    int vars = 0, sel = 0, top = 0;
+    for (;;) {
+        const int n = vars ? VARS_E : FLAGS_E;
+        if (sel >= n) sel = n - 1;
+        scroll(sel, &top, 16);
+        g_status.screen = SCR_EVENTS;
+        g_status.etab = (uint32_t)vars;
+        g_status.erow = (uint32_t)sel;
+        header(vars ? "Event variables (0x4000+)" : "Event flags");
+        for (int r = 0; r < 16 && top + r < n; r++) {
+            const int i = top + r, on = i == sel;
+            fmt_hex(buf, (uint32_t)(vars ? 0x4000 + i : i), 4);
+            putn(1, 2 + r, on ? PAL_SEL : PAL_DIM, buf, 8);
+            if (vars) { fmt_u(buf, sav3_var(&s_save, i), 5); putn(10, 2 + r, on ? PAL_SEL : PAL_FIELD, buf, 8); }
+            else putn(10, 2 + r, on ? PAL_SEL : PAL_FIELD, sav3_flag(&s_save, i) ? "Set" : " - ", 8);
+        }
+        footer(vars ? "<>:1 A+<>:16 LR:16 ST:flags" : "A:toggle LR:jump16 ST:vars");
+        const int k = wait_key();
+        if (k & KEY_B) return;
+        if (k & KEY_START) { vars ^= 1; sel = top = 0; continue; }
+        if (k & KEY_UP) sel = (sel + n - 1) % n;
+        if (k & KEY_DOWN) sel = (sel + 1) % n;
+        if (k & KEY_R) sel = (sel + 16) % n;
+        if (k & KEY_L) sel = (sel + n - 16) % n;
+        if (!vars && (k & KEY_A)) { sav3_set_flag(&s_save, sel, !sav3_flag(&s_save, sel)); s_dirty = 1; }
+        if (vars) {
+            int d = (k & KEY_RIGHT) ? 1 : (k & KEY_LEFT) ? -1 : 0;
+            if (keys_held() & KEY_A) d *= 16;
+            if (d) { sav3_set_var(&s_save, sel, (uint16_t)(sav3_var(&s_save, sel) + d)); s_dirty = 1; }
+        }
+    }
+}
+
+static const char *const sav_items[] = {"Trainer info", "Bag", "Pokedex", "Boxes", "Event flags",
+                                        "Write to cartridge", "Undo all edits"};
+#define SAV_ITEMS 7
 
 static void draw_sav(int sel) {
     cls();
@@ -656,8 +775,8 @@ static void draw_sav(int sel) {
     fmt_hex(buf, g_status.chip_id, 4);
     put(9, 6, PAL_TEXT, buf);
     put(14, 6, s_rd.species_names ? PAL_DIM : PAL_WARN, s_rd.species_names ? "names: ROM" : "no names");
-    for (int k = 0; k < SAV_ITEMS; k++) putn(1, 8 + 2 * k, k == sel ? PAL_SEL : PAL_FIELD, sav_items[k], 28);
-    if (!sav3_supported(&s_save)) put(1, 16, PAL_WARN, "Trainer and bag: Emerald only, so far");
+    for (int k = 0; k < SAV_ITEMS; k++) putn(1, 8 + k, k == sel ? PAL_SEL : PAL_FIELD, sav_items[k], 28);
+    if (!sav3_supported(&s_save)) put(1, 16, PAL_WARN, "Trainer, bag, flags: Emerald only");
     footer(s_dirty ? "Edits are not written yet." : "A:choose  SEL:tab");
 }
 
@@ -694,8 +813,11 @@ static void home(void) {
             const int ok = sav3_supported(&s_save);
             if ((k & KEY_A) && ssel == 0 && ok) trainer_screen();
             if ((k & KEY_A) && ssel == 1 && ok) bag_screen();
-            if ((k & KEY_A) && ssel == 2 && confirm("Write the save to the game?")) write_save();
-            if ((k & KEY_A) && ssel == 3 && s_dirty && confirm("Undo every edit?")) load_or_fail();
+            if ((k & KEY_A) && ssel == 2) dex_screen();
+            if ((k & KEY_A) && ssel == 3) boxes_screen();
+            if ((k & KEY_A) && ssel == 4 && ok) events_screen();
+            if ((k & KEY_A) && ssel == 5 && confirm("Write the save to the game?")) write_save();
+            if ((k & KEY_A) && ssel == 6 && s_dirty && confirm("Undo every edit?")) load_or_fail();
         }
     }
 }

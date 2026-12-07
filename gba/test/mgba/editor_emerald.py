@@ -158,6 +158,7 @@ def enc(text):
 # ---- driving the editor ------------------------------------------------------
 
 SCR_HOME = 8
+WALLPAPER0 = 5 * 0xF80 + 4 + 14 * 30 * 80 + 14 * 9      # box 1's wallpaper, in the sections by id
 
 
 def status(e):
@@ -330,6 +331,28 @@ def main(rom, mb_path, out):
     key(e, RIGHT, 4)                             # 5
     e.shot(os.path.join(out, '5d-bag.png'))
     key(e, B)
+    key(e, DOWN)                                 # Pokedex
+    key(e, A)
+    check('the Pokedex opens', status(e)['screen'] == 11)
+    key(e, DOWN, 2)                              # No. 003
+    key(e, A)                                    # caught (and so seen)
+    e.shot(os.path.join(out, '5e-dex.png'))
+    key(e, B)
+    key(e, DOWN)                                 # Boxes
+    key(e, A)
+    check('Boxes opens', status(e)['screen'] == 12)
+    key(e, RIGHT)                                # box 1's wallpaper + 1
+    key(e, B)
+    key(e, DOWN)                                 # Event flags
+    key(e, A)
+    check('Event flags opens', status(e)['screen'] == 13)
+    key(e, DOWN)                                 # flag 1
+    key(e, A)                                    # toggled
+    key(e, START)                                # the variables
+    key(e, DOWN)                                 # 0x4001
+    key(e, RIGHT, 5)                             # + 5
+    e.shot(os.path.join(out, '5f-events.png'))
+    key(e, B)
     key(e, DOWN)                                 # Write to cartridge
     key(e, A)
     check('asked to confirm', status(e)['screen'] == 5)
@@ -384,7 +407,19 @@ def main(rom, mb_path, out):
     # Every byte of the 14 sections, outside the three records edited, as it was:
     # the trainer, the bag, the dex, flags, the other Pokemon, box names...
     edited = [(0xF80 + 0x238, 100), (0xF80 + 0x238 + 500, 100), (5 * 0xF80 + 4 + 80, 80),
-              (0xF80 + 0x490, 6), (0xF80 + 0x560, 4)]          # money and coins; Items slot 1
+              (0xF80 + 0x490, 6), (0xF80 + 0x560, 4),          # money and coins; Items slot 1
+              (0x28, 1), (0x5C, 1), (0xF80 + 0x988, 1), (0xF80 + 0x3B24, 1),   # No. 003: caught, seen x3
+              (WALLPAPER0, 1), (0xF80 + 0x1270, 1), (0xF80 + 0x139C + 2, 2)]   # wallpaper, flag 1, var 1
+    def bit(d, o, n):
+        return d[o + n // 8] >> (n % 8) & 1
+    check('Pokedex: No. 003 caught and seen in all three places (%d %d %d %d)' % (
+        bit(data1, 0x28, 2), bit(data1, 0x5C, 2), bit(data1, 0xF80 + 0x988, 2), bit(data1, 0xF80 + 0x3B24, 2)),
+        bit(data1, 0x28, 2) and bit(data1, 0x5C, 2) and bit(data1, 0xF80 + 0x988, 2) and bit(data1, 0xF80 + 0x3B24, 2))
+    check('Boxes: box 1 wallpaper + 1 (%d -> %d)' % (data0[WALLPAPER0], data1[WALLPAPER0]),
+          data1[WALLPAPER0] == (data0[WALLPAPER0] + 1) & 0xFF)
+    v0, v1 = (struct.unpack('<H', d[0xF80 + 0x139C + 2:0xF80 + 0x139C + 4])[0] for d in (data0, data1))
+    check('Event flags: flag 1 toggled, variable 0x4001 + 5 (%d -> %d)' % (v0, v1),
+          bit(data1, 0xF80 + 0x1270, 1) != bit(data0, 0xF80 + 0x1270, 1) and v1 == (v0 + 5) & 0xFFFF)
     key0 = struct.unpack('<I', data1[0xAC:0xB0])[0]
     money1 = struct.unpack('<I', data1[0xF80 + 0x490:0xF80 + 0x494])[0] ^ key0
     money0 = struct.unpack('<I', data0[0xF80 + 0x490:0xF80 + 0x494])[0] ^ key0
@@ -454,10 +489,17 @@ def main(rom, mb_path, out):
             check('PKHeX: the egg holds item 4, and is otherwise as it was (legal: %s)' % ea['legal'],
                   ea['item'] == 4 and ea['egg'] and {k: v for k, v in ea.items() if k not in ('item', 'legal')} ==
                   {k: v for k, v in eb.items() if k not in ('item', 'legal')})
-            same = [k for k in ('dex_seen', 'dex_caught', 'box_names', 'box_wallpapers', 'current_box', 'game')
-                    if a[k] == b[k]]
-            check('PKHeX: the dex (seen and caught, species by species), box names, wallpapers, the current '
-                  'box: unchanged (%d of 6)' % len(same), len(same) == 6)
+            same = [k for k in ('box_names', 'current_box', 'game') if a[k] == b[k]]
+            check('PKHeX: box names, the current box: unchanged (%d of 3)' % len(same), len(same) == 3)
+            check('PKHeX: the dex is as before plus No. 003, seen and caught',
+                  a['dex_caught'] == sorted(set(b['dex_caught']) | {3}) and a['dex_seen'] == sorted(set(b['dex_seen']) | {3}))
+            check('PKHeX: box 1\'s wallpaper one on, the others as they were',
+                  a['box_wallpapers'][0] == b['box_wallpapers'][0] + 1 and a['box_wallpapers'][1:] == b['box_wallpapers'][1:])
+            fa, fb = set(a['emerald']['flags_set']), set(b['emerald']['flags_set'])
+            va, vb = dict(map(tuple, a['emerald']['vars_set'])), dict(map(tuple, b['emerald']['vars_set']))
+            check('PKHeX: event flag 1 toggled, variable 1 + 5, nothing else',
+                  fa ^ fb == {1} and va.get(1, 0) == vb.get(1, 0) + 5 and
+                  {k: v for k, v in va.items() if k != 1} == {k: v for k, v in vb.items() if k != 1})
             ta, tb = dict(a['trainer']), dict(b['trainer'])
             money_ok = ta.pop('money') == tb.pop('money') + 3
             coins_ok = ta.pop('coins') == 20

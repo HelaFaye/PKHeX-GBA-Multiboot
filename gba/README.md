@@ -42,10 +42,18 @@ on .NET, and this program is C for a 16 MHz ARM7 with 256 KB of RAM.
        security key. Changing the key re-encrypts the values it hides.
      - **Bag:** the five pouches and the PC, by L/R. Left/Right change the
        item; START switches to its count.
+     - **Pokédex:** all 386, by National Dex number. A toggles caught, which
+       also marks seen; START toggles seen. Emerald keeps seen in three
+       places, and all three are set.
+     - **Boxes:** each box's name (A) and wallpaper (Left/Right).
+     - **Event flags:** the 2400 flags (A toggles one), and with START the
+       256 variables (Left/Right, A held by 16). These are raw, as in PKHeX's
+       editor.
      - **Write to cartridge** writes every edit after you confirm.
      - **Undo all edits** reads the save again.
 
-     Trainer info and the bag are Emerald's layout only, so far.
+     Trainer info, the bag and the event flags are Emerald's layout only, so
+     far.
 
 **A Pokémon** opens in the editor: its icon, name, species, level, nature and
 held item on top, then PKHeX's tabs, switched with **L/R**:
