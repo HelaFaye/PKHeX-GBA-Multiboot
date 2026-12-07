@@ -41,8 +41,12 @@ handoff: update it at the end of each session that advances the editor).
   - a failure keeps the edits and the old slot.
 
   Keep it so.
-- **Nothing of the game's in the repository:** names, stats and icons are read
-  from the cartridge at run time. Never commit a ROM, a save made from one, or
-  artwork.
+- **Nothing of the game's in the repository or the image:** names, stats and
+  sprites (Pokémon and item icons, their palettes) are read from the cartridge
+  while the editor runs. Never pack them into `editor.mb`. Never commit a ROM,
+  a save made from one, or artwork.
+  - `make -C gba no-assets ROM=... SYM=...` checks the image against every
+    icon, item icon and icon palette in the ROM;
+  - `make test` with a ROM runs it.
 - **The mGBA test's every-byte check:** a new edit must widen its list of
   edited ranges deliberately, not by loosening the check.
