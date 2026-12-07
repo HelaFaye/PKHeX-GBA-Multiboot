@@ -69,6 +69,9 @@ static object Mon(PK3 p) => new {
     ribbons_unused = new[] { p.Unused1, p.Unused2, p.Unused3, p.Unused4 },
     status = p.Status_Condition, stat_level = p.Stat_Level, mail_id = p.HeldMailID,
     is_egg_iv = ((p.IV32 >> 30) & 1) == 1,
+    // what PKHeX itself works out: the stats for the level, and each move's full PP
+    calc_stats = CalcStats(p), full_pp = new[] { p.GetMovePP(p.Move1, p.Move1_PPUps), p.GetMovePP(p.Move2, p.Move2_PPUps),
+        p.GetMovePP(p.Move3, p.Move3_PPUps), p.GetMovePP(p.Move4, p.Move4_PPUps) },
 };
 
 var party = s3.PartyData.Select(p => Mon((PK3)p)).ToArray();
@@ -141,4 +144,12 @@ static int[][] GetFrontier(SAV3E e)
                     list.Add(new[] { f, m, r, (int)st, (int)bf.GetStat(fac, (BattleFrontierBattleMode3)m, (BattleFrontierRecordType3)r, st) });
     }
     return list.ToArray();
+}
+
+static int[] CalcStats(PK3 p)
+{
+    var st = new ushort[6];
+    if (p.Species != 0)
+        p.LoadStats(p.PersonalInfo, st);
+    return st.Select(x => (int)x).ToArray();
 }

@@ -4,7 +4,7 @@
 #   make test ROM=x.gba SYM=x.sym    also against a ROM and pret's symbols
 #   make                             editor.mb (arm-none-eabi-gcc)
 #   make font                        src/font_data.c from tools/font.txt
-CORE := src/g3save.c src/mon.c src/g3text.c src/growth.c src/romdata.c src/edit.c src/fields.c src/sav3.c src/mem.c
+CORE := src/g3save.c src/mon.c src/g3text.c src/growth.c src/romdata.c src/edit.c src/fields.c src/sav3.c src/slots.c src/mem.c
 HOSTCC ?= cc
 
 .PHONY: all test font clean mgba oracle mgba-oracle fields-oracle sav-oracle no-assets
@@ -44,9 +44,10 @@ test: build/test_core build/test_flash build/test_fields $(if $(ROM),no-assets)
 	./build/test_flash
 	./build/test_fields
 
-build/test_sav: test/test_sav.c src/sav3.c src/fields.c src/g3save.c src/g3text.c src/mon.c src/mem.c src/*.h | build
-	$(HOSTCC) -std=gnu11 -O1 -g -Wall -Wextra -fsanitize=address,undefined -o $@ \
-	    test/test_sav.c src/sav3.c src/fields.c src/g3save.c src/g3text.c src/mon.c src/mem.c
+TEST_SAV_SRC := test/test_sav.c src/sav3.c src/fields.c src/g3save.c src/g3text.c src/mon.c src/slots.c \
+                src/edit.c src/growth.c src/mem.c
+build/test_sav: $(TEST_SAV_SRC) src/*.h | build
+	$(HOSTCC) -std=gnu11 -O1 -g -Wall -Wextra -fsanitize=address,undefined -o $@ $(TEST_SAV_SRC)
 
 # The trainer and bag editors on a blank Emerald save PKHeX makes, the result
 # read back by PKHeX (no ROM needed)

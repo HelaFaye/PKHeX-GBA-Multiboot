@@ -158,6 +158,7 @@ def enc(text):
 # ---- driving the editor ------------------------------------------------------
 
 SCR_HOME = 8
+BOX0 = 5 * 0xF80 + 4                                      # box 1, slot 1, in the sections by id
 WALLPAPER0 = 5 * 0xF80 + 4 + 14 * 30 * 80 + 14 * 9      # box 1's wallpaper, in the sections by id
 
 
@@ -312,6 +313,21 @@ def main(rom, mb_path, out):
     key(e, R, 3)                                 # Moves
     key(e, RIGHT, 2)                             # Move 1 two on
     key(e, B)
+    # slot operations, as PKHeX's: START on a Pokemon -> Move, Clone, Delete
+    key(e, START)
+    check('START opens the slot menu', status(e)['screen'] == 19)
+    key(e, RIGHT)                                # Clone
+    key(e, A)
+    check('... cloning: a slot to put it in', status(e)['screen'] == SCR_HOME and status(e)['etab'] == 2)
+    key(e, RIGHT, 4)                             # slot 6, empty
+    key(e, A)
+    key(e, LEFT, 5)                              # slot 1
+    key(e, START)
+    key(e, A)                                    # Move
+    key(e, DOWN)                                 # slot 7, empty
+    key(e, A)
+    check('... moved: nothing held', status(e)['etab'] == 0)
+    e.shot(os.path.join(out, '5k-moved.png'))
     key(e, SELECT, 2)                            # Box -> Party -> SAV
     check('the SAV tab', status(e)['tab'] == 2)
     e.shot(os.path.join(out, '5b-sav.png'))
@@ -445,7 +461,11 @@ def main(rom, mb_path, out):
               (WALLPAPER0, 1), (0xF80 + 0x1270, 1), (0xF80 + 0x139C + 2, 2),   # wallpaper, flag 1, var 1
               (0xF80 + 0x31DC + 12, 1), (0xF80 + 0x848, 2),                     # roamer level; block 1
               (0xF80 + 0x2BE0, 2),                                              # party mail 1, word 1
-              (0xCDC + 4, 2)]                                                   # Tower Single Lv50 streak
+              (0xCDC + 4, 2),                                                   # Tower Single Lv50 streak
+              (BOX0, 80), (BOX0 + 5 * 80, 80), (BOX0 + 6 * 80, 80)]             # box 1: slots 1, 6, 7
+    s0, s1, s5, s6 = (data1[BOX0 + k * 80:BOX0 + (k + 1) * 80] for k in (0, 1, 5, 6))
+    check('Box: slot 6 is a clone of slot 2 (byte for byte)', s5 == s1 and any(s5))
+    check('Box: slot 1 moved to slot 7 (byte for byte), slot 1 empty', s6 == data0[BOX0:BOX0 + 80] and not any(s0))
     t0, t1 = (struct.unpack('<H', d[0xCDC + 4:0xCDC + 6])[0] for d in (data0, data1))
     check('Battle Frontier: the Tower\'s Single Lv50 streak + 7 (%d -> %d)' % (t0, t1), t1 == (t0 + 7) & 0xFFFF)
     w0, w1 = (struct.unpack('<H', d[0xF80 + 0x2BE0:0xF80 + 0x2BE2])[0] for d in (data0, data1))
@@ -565,11 +585,13 @@ def main(rom, mb_path, out):
                   pa['Items'][0] == [13, 5] and all(pa[t] == pb[t] for t in pa if t != 'Items'))
             check('PKHeX: all %d box slots read, empty ones too' % len(a['boxes']), len(a['boxes']) == 420)
             moved = [x for x, y in zip(a['boxes'], b['boxes']) if x != y]
-            check('PKHeX: in the boxes only the edited one changed (box %s slot %s: moves %s -> %s)' % (
-                moved[0]['box'] if moved else '-', moved[0]['slot'] if moved else '-',
-                [y for x, y in zip(a['boxes'], b['boxes']) if x != y][0]['mon']['moves'] if moved else '-',
-                moved[0]['mon']['moves'] if moved else '-'),
-                len(moved) == 1 and moved[0]['box'] == 0 and moved[0]['slot'] == 1)
+            check('PKHeX: in the boxes only slots 1, 2, 6 and 7 of box 1 changed (%s)' % sorted(
+                (x['box'], x['slot'] + 1) for x in moved),
+                sorted((x['box'], x['slot']) for x in moved) == [(0, 0), (0, 1), (0, 5), (0, 6)])
+            bx = {(x['box'], x['slot']): x['mon'] for x in a['boxes']}
+            by = {(x['box'], x['slot']): x['mon'] for x in b['boxes']}
+            check('PKHeX: box slot 6 the same Pokemon as slot 2, slot 7 the one from slot 1, slot 1 empty',
+                  bx[(0, 5)] == bx[(0, 1)] and bx[(0, 6)] == by[(0, 0)] and bx[(0, 0)]['species'] == 0)
     print('editor: %s' % ('all checks passed' if not fails else '%d FAILED' % fails))
     return 1 if fails else 0
 

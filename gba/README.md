@@ -35,6 +35,13 @@ on .NET, and this program is C for a 16 MHz ARM7 with 256 KB of RAM.
    - **Box:** the box as a 6×5 grid of icons. L/R give the next box, and the
      D-pad moves the cursor. The line under the grid names what is under it,
      and A opens it.
+   - **START on a Pokémon** (Box or Party) offers Move, Clone and Delete, as
+     PKHeX's slot menu does. For Move or Clone, choose where it goes (SELECT
+     switches between Box and Party) and press A; B cancels.
+     - Into the party, a Pokémon gets its party stats (level from EXP, full
+       HP, no status).
+     - Into a box, its moves' PP are restored, as the game does.
+     - The party stays packed, as in the game.
    - **Party:** the six party slots, with icons, levels and HP.
    - **SAV:** the game, trainer, IDs and save slot, and:
      - **Trainer info:** name, gender, TID, SID, money, coins, Battle Points,

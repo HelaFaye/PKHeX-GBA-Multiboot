@@ -12,6 +12,7 @@
 #include "../src/g3text.h"
 #include "../src/sav3.h"
 #include "../src/mon.h"
+#include "../src/slots.h"
 
 static int fails, checks;
 #define CHECK(what, ok) do { checks++; if (!(ok)) { fails++; printf("  FAIL  %s\n", what); } } while (0)
@@ -19,6 +20,39 @@ static int fails, checks;
 static uint8_t flash[0x20000], data[G3_DATA_SIZE], tmp[G3_SECTOR];
 static int rd(void *c, unsigned s, uint8_t *b) { (void)c; if (s >= 32) return -1; memcpy(b, flash + s * G3_SECTOR, G3_SECTOR); return 0; }
 static int wr(void *c, unsigned s, const uint8_t *b) { (void)c; if (s >= 32) return -1; memcpy(flash + s * G3_SECTOR, b, G3_SECTOR); return 0; }
+
+/* What the cartridge would say, for the two species the slot test uses
+ * (internal 25 Pikachu, 277 Treecko: their real base stats and growth),
+ * and the base PP of the moves it uses. */
+static int fake_stats(void *c, uint16_t sp, species_stats_t *o) {
+    (void)c;
+    static const species_stats_t pika = {{35, 55, 30, 90, 50, 40}, GROWTH_MEDIUM_FAST},
+                                 treecko = {{40, 45, 35, 70, 65, 55}, GROWTH_MEDIUM_SLOW};
+    if (sp == 25) { *o = pika; return 1; }
+    if (sp == 277) { *o = treecko; return 1; }
+    return 0;
+}
+static uint8_t fake_pp(void *c, uint16_t mv) {
+    (void)c;
+    switch (mv) { case 84: return 30; case 45: return 40; case 1: return 35; case 98: return 30; default: return 5; }
+}
+
+static void make_mon(uint8_t *dst, uint16_t species, uint32_t pid, uint32_t exp, const char *nick) {
+    mon_t m;
+    memset(&m, 0, sizeof m);
+    const uint32_t otid = 0x0BADF00D;
+    memcpy(m.b, &pid, 4);
+    memcpy(m.b + 4, &otid, 4);
+    for (int k = 0; k < 10; k++) m.b[8 + k] = k < (int)strlen(nick) ? g3_from_font((uint8_t)nick[k]) : 0xFF;
+    m.b[0x12] = 2; m.b[0x13] = 2;
+    m.b[0x20] = (uint8_t)species; m.b[0x21] = (uint8_t)(species >> 8);
+    memcpy(m.b + 0x24, &exp, 4);
+    mon_set_move(&m, 0, 84, 1);                      /* PP run down: a deposit restores it */
+    mon_set_move(&m, 1, 45, 2);
+    mon_set_pp_bonuses(&m, 2);                       /* 2 PP Ups on the first move */
+    for (int k = 0; k < 6; k++) mon_set_iv(&m, k, (uint8_t)(10 + k));
+    mon_store(&m, dst);
+}
 
 static const sfield_t *by_name(const char *n) {
     for (int k = 0; k < sav3e_trainer_count; k++) if (!strcmp(sav3e_trainer[k].f.name, n)) return &sav3e_trainer[k];
@@ -155,6 +189,22 @@ int main(int argc, char **argv) {
     const uint8_t blk0[8] = {3, 10, 20, 30, 40, 50, 60, 0}, blk39[8] = {12, 255, 0, 0, 0, 0, 99, 0};
     memcpy(sav3_pokeblock(&s, 0), blk0, 8);
     memcpy(sav3_pokeblock(&s, 39), blk39, 8);
+    /* slots, as PKHeX moves them: box 1 has Pikachu (0) and Treecko (1) */
+    slot_env_t env = {fake_stats, fake_pp, NULL};
+    make_mon(g3_box_mon(&s, 0, 0), 25, 0x11112222, 8000, "PIKA");
+    make_mon(g3_box_mon(&s, 0, 1), 277, 0x33334444, 9000, "TREE");
+    const slot_t b0 = {SLOT_BOX, 0, 0}, b1 = {SLOT_BOX, 0, 1}, b5 = {SLOT_BOX, 0, 5}, p0 = {SLOT_PARTY, 0, 0},
+                 p3 = {SLOT_PARTY, 0, 3};
+    CHECK("move box 1/1 to the empty party (slot 4 means the end: slot 1)",
+          slot_move(&s, &env, b0, p3) == 0 && g3_party_count(&s) == 1 && !slot_present(&s, b0));
+    CHECK("clone box 1/2 into the party: two", slot_clone(&s, &env, b1, (slot_t){SLOT_PARTY, 0, 1}) == 0 &&
+          g3_party_count(&s) == 2 && slot_present(&s, b1));
+    CHECK("move party 1 to an empty box slot: the party moves up", slot_move(&s, &env, p0, b5) == 0 &&
+          g3_party_count(&s) == 1);
+    CHECK("swap box 1/6 and party 1", slot_move(&s, &env, b5, p0) == 0 && g3_party_count(&s) == 1);
+    slot_delete(&s, b1);
+    CHECK("delete box 1/2", !slot_present(&s, b1));
+    CHECK("an empty slot moves nowhere", slot_move(&s, &env, b0, b1) == -1);
     CHECK("the edits written (g3_commit)", g3_commit(&s, rd, wr, NULL, tmp) == G3_OK);
     memset(data, 0, sizeof data);
     g3_save_t t = {.game = G3_GAME_E, .data = data};

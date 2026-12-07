@@ -57,6 +57,19 @@ def main(path, oracle):
     })
     sym = {0x8C4 + 2 * f for f in range(7)} | {0x8C5 + 2 * f for f in range(7) if f & 1}
     want['flags'] = (want['flags'][0], sorted(set(want['flags'][1]) | sym))
+    party = j['party']
+    box = {(x['box'], x['slot']): x['mon'] for x in j['boxes']}
+    p, t = party[0], box[(0, 5)]
+    want.update({
+        'slots: party': ([len(party), p['species'], p['nickname']], [1, 25, 'PIKA']),
+        'slots: party stats as PKHeX works them out': (p['stats'], p['calc_stats']),
+        'slots: party HP full, level from EXP, no status, no mail':
+            ([p['hp'], p['stat_level'], p['status'], p['mail_id'] & 0xFF], [p['stats'][0], p['level'], 0, 0xFF]),
+        'slots: party PP restored (deposited on the way)': (p['pp'][:2], p['full_pp'][:2]),
+        'slots: box 1/6 Treecko, PP full': ([t['species'], t['nickname'], t['pp'][:2]], [252, 'TREE', t['full_pp'][:2]]),
+        'slots: box 1/1, 1/2 empty': ([box[(0, 0)]['species'], box[(0, 1)]['species']], [0, 0]),
+        'slots: every record good': (all(x['checksum_ok'] for x in [p, t]), True),
+    })
     pouches = {p['type']: p['items'] for p in j['pouches']}
     want_items = {'Items': [[13, 42], [17, 5]], 'KeyItems': [[259, 1]], 'Balls': [[4, 77]], 'TMHMs': [[289, 3]],
                   'Berries': [[133, 500]], 'PCItems': [[1, 999]]}

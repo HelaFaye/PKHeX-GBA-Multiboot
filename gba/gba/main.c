@@ -21,6 +21,7 @@
 #include "../src/mem.h"
 #include "../src/romdata.h"
 #include "../src/sav3.h"
+#include "../src/slots.h"
 #include "flash.h"
 #include "hw.h"
 
@@ -53,7 +54,7 @@ static char s_code[5];
 static int s_dirty;
 
 enum { SCR_MON = 3, SCR_NAME, SCR_CONFIRM, SCR_ERROR, SCR_FIELDS, SCR_HOME, SCR_TRAINER, SCR_BAG,
-       SCR_DEX, SCR_BOXES, SCR_EVENTS, SCR_MISC, SCR_DAYCARE, SCR_BLOCKS, SCR_MAIL, SCR_FRONTIER };
+       SCR_DEX, SCR_BOXES, SCR_EVENTS, SCR_MISC, SCR_DAYCARE, SCR_BLOCKS, SCR_MAIL, SCR_FRONTIER, SCR_SLOTMENU };
 
 static char buf[32];
 
@@ -487,7 +488,7 @@ static void draw_box(int box, int sel) {
     mon_t m;
     mon_load(&m, g3_box_mon(&s_save, box, sel), 0);
     slot_summary(&m, 17);
-    footer("A:open LR:box SEL:tab");
+    footer("A:open ST:move LR:box SEL:tab");
 }
 
 static void draw_party(int sel) {
@@ -513,7 +514,7 @@ static void draw_party(int sel) {
     mon_t m;
     mon_load(&m, g3_party_mon(&s_save, sel), 1);
     if (sel < n) slot_summary(&m, 17);
-    footer("A:open  SEL:tab");
+    footer("A:open  ST:move  SEL:tab");
 }
 
 /* ---- the SAV tab's editors: the trainer, the bag ------------------------------- */
@@ -945,18 +946,65 @@ static void draw_sav(int sel) {
     footer(s_dirty ? "Edits are not written yet." : "A:choose  SEL:tab");
 }
 
+/* What the slot operations need from the cartridge. */
+static int env_stats(void *c, uint16_t sp, species_stats_t *o) { (void)c; return romdata_species_stats(&s_rd, sp, o); }
+static uint8_t env_pp(void *c, uint16_t mv) { (void)c; return romdata_move_pp(&s_rd, mv); }
+static const slot_env_t s_env = {env_stats, env_pp, 0};
+
+/* START on a Pokemon: Move, Clone or Delete, as PKHeX's slot menu. Returns
+ * 1 for a move, 2 for a clone (then a slot is picked), 0 otherwise. */
+static int slot_menu(slot_t at) {
+    static const char *const ops[3] = {"Move", "Clone", "Delete"};
+    int sel = 0;
+    for (;;) {
+        fill(0, 17, 30, 2, PAL_HEAD);
+        for (int k = 0; k < 3; k++) putn(1 + 9 * k, 17, k == sel ? PAL_SEL : PAL_HEAD, ops[k], 8);
+        put(1, 18, PAL_HEAD, "A: choose  B: cancel");
+        g_status.screen = SCR_SLOTMENU;
+        g_status.field = (uint32_t)sel;
+        const int k = wait_key();
+        if (k & KEY_B) return 0;
+        if (k & KEY_RIGHT) sel = (sel + 1) % 3;
+        if (k & KEY_LEFT) sel = (sel + 2) % 3;
+        if (!(k & KEY_A)) continue;
+        if (sel < 2) return sel + 1;
+        if (confirm("Delete this Pokemon?")) { slot_delete(&s_save, at); s_dirty = 1; }
+        return 0;
+    }
+}
+
 static void home(void) {
     int tab = 0, box = g3_current_box(&s_save), bsel = 0, psel = 0, ssel = 0;
+    int held = 0;                                   /* 1 moving, 2 cloning */
+    slot_t from = {0, 0, 0};
     for (;;) {
         g_status.screen = SCR_HOME;
         g_status.tab = (uint32_t)tab;
         g_status.box = (uint32_t)box;
         g_status.cursor = (uint32_t)(tab == 0 ? bsel : tab == 1 ? psel : ssel);
+        g_status.etab = (uint32_t)held;
         if (tab == 0) draw_box(box, bsel);
         else if (tab == 1) draw_party(psel);
         else draw_sav(ssel);
+        if (held) footer(held == 1 ? "MOVE: A:put here  B:cancel" : "CLONE: A:put here  B:cancel");
         const int k = wait_key();
-        if (k & KEY_SELECT) { tab = (tab + 1) % 3; continue; }
+        if (k & KEY_SELECT) { tab = (tab + 1) % (held ? 2 : 3); continue; }   /* holding: Box and Party */
+        const slot_t here = tab == 0 ? (slot_t){SLOT_BOX, (uint8_t)box, (uint8_t)bsel}
+                                     : (slot_t){SLOT_PARTY, 0, (uint8_t)psel};
+        if (held && tab < 2) {
+            if (k & KEY_B) { held = 0; continue; }
+            if (k & KEY_A) {
+                if (held == 1) slot_move(&s_save, &s_env, from, here);
+                else slot_clone(&s_save, &s_env, from, here);
+                held = 0;
+                s_dirty = 1;
+                continue;
+            }
+        } else if ((k & KEY_START) && tab < 2 && slot_present(&s_save, here)) {
+            held = slot_menu(here);
+            from = here;
+            continue;
+        }
         if (tab == 0) {
             if (k & KEY_R) box = (box + 1) % G3_BOXES;
             if (k & KEY_L) box = (box + G3_BOXES - 1) % G3_BOXES;
@@ -964,14 +1012,14 @@ static void home(void) {
             if (k & KEY_LEFT) bsel = bsel % 6 == 0 ? bsel + 5 : bsel - 1;
             if (k & KEY_DOWN) bsel = (bsel + 6) % G3_BOX_SLOTS;
             if (k & KEY_UP) bsel = (bsel + G3_BOX_SLOTS - 6) % G3_BOX_SLOTS;
-            if (k & KEY_A) mon_screen(g3_box_mon(&s_save, box, bsel), 0);
+            if ((k & KEY_A) && !held) mon_screen(g3_box_mon(&s_save, box, bsel), 0);
         } else if (tab == 1) {
             const int n = g3_party_count(&s_save);
             if (k & KEY_RIGHT) psel ^= 1;
             if (k & KEY_LEFT) psel ^= 1;
             if (k & KEY_DOWN) psel = (psel + 2) % 6;
             if (k & KEY_UP) psel = (psel + 4) % 6;
-            if ((k & KEY_A) && psel < n) mon_screen(g3_party_mon(&s_save, psel), 1);
+            if ((k & KEY_A) && psel < n && !held) mon_screen(g3_party_mon(&s_save, psel), 1);
         } else {
             if (k & KEY_DOWN) ssel = (ssel + 1) % SAV_ITEMS;
             if (k & KEY_UP) ssel = (ssel + SAV_ITEMS - 1) % SAV_ITEMS;

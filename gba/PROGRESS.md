@@ -27,6 +27,7 @@ proposed upstream.
 | 34b7f4a | `test/no_assets.py`: no sprite of the ROM's may be packed into the image (sprites are read from the cartridge at run time) |
 | 3355f60 | mail (16), the swarm, gift ribbons; the Mailbox screen |
 | 3bfcb72 | the Battle Frontier: all 66 records (PKHeX's offset rules) and the 14 symbols; its screen |
+| (next commit) | `src/slots.c`: move, clone and delete between boxes, the party and the daycare, with PKHeX's format changes; START's slot menu |
 
 Earlier, from the audits: 163f4b0 (save integrity), 14da2e1 (flash driver
 tests), ecf1ef4 (the oracle's Makefile rule).
@@ -42,8 +43,8 @@ mGBA built by gbagate's harness:
 | `make -C gba test` | test_core 79 checks, test_flash 102, test_fields 164: all pass |
 | `make -C gba test ROM=<Emerald> SYM=<pokeemerald.sym>` | test_core 109 checks: all pass (ROM tables, icons, National Dex table, experience tables) |
 | `make -C gba fields-oracle` | 83 PK3 fields read by PKHeX as set |
-| `make -C gba sav-oracle` | 35 values (trainer, dex, boxes, events, roamer, clock, daycare, Pokéblocks, swarm, gift ribbons, mail, all 66 Frontier records and 14 symbols) and 6 pouches read by PKHeX as set |
-| `make -C gba no-assets ROM=... SYM=...` | 10759 pieces of the ROM's artwork; none in the 38132-byte image (a planted icon is caught) |
+| `make -C gba sav-oracle` | 42 values (with 7 slot-operation checks: stats equal PKHeX's own calculation, HP, mail, PP) and 6 pouches: trainer, dex, boxes, events, roamer, clock, daycare, Pokéblocks, swarm, gift ribbons, mail, all 66 Frontier records and 14 symbols read by PKHeX as set |
+| `make -C gba no-assets ROM=... SYM=...` | 10759 pieces of the ROM's artwork; none in the 39884-byte image (a planted icon is caught) |
 | `make -C gba mgba-oracle ROM=<Emerald> GBAGATE=<gbagate>` | all checks pass: Emerald writes a save; the editor makes every kind of edit above by key presses and writes it; the flash is checked by the test's own reader (every other byte unchanged) and by PKHeX; a fresh Emerald continues from it with the edits |
 | CI (`.github/workflows/gba.yml`) | success on 1d5b6db, 4417791, 774b8fb, 3f6abd8, a180b19, 279d0a3 (run 47922509700), 1eba204 (run 47922663382); f2c88a6 and after: see the Actions tab |
 
@@ -68,8 +69,8 @@ gbagate's mGBA harness.
    - Hall of Fame (sectors 28 to 29, outside the slots);
    - Trainer Hill;
    - records, decorations, paintings, the trendy word.
-2. Box management: move, clone and delete, and `.pk3` import and export
-   through the board.
+2. `.pk3` import and export through the board (moving, cloning and deleting
+   are done).
 3. A legality checker: PID/IV methods, EVs, moves.
 4. Planned, not to start yet: secret bases (with controls made for the GBA),
    and planted berries.
