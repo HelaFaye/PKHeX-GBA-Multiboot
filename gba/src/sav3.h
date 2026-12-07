@@ -74,6 +74,19 @@ extern const int sav3e_misc_count;
 extern const sfield_t sav3e_mail[];
 extern const int sav3e_mail_count;
 uint32_t sav3_mail_base(int k);
+/* Game stats (52 named, keyed); Trainer Hill, Blender and trendy words;
+ * paintings (from sav3_painting_base(k), k < 5); decorations (built at run
+ * time: 150 slots by category). */
+extern const sfield_t sav3e_records[];
+extern const int sav3e_records_count;
+extern const sfield_t sav3e_hill[];
+extern const int sav3e_hill_count;
+#define PAINTINGS 5
+extern const sfield_t sav3e_painting[];
+extern const int sav3e_painting_count;
+uint32_t sav3_painting_base(int k);
+#define DECOR_SLOTS 150
+void sav3e_decor_table(sfield_t out[DECOR_SLOTS]);
 /* A Hall of Fame team member (HallFame3PKM), from its own start in s->hof:
  * g3_hof_member's offset. The species is internal, in 9 bits, under the
  * level's 7. */

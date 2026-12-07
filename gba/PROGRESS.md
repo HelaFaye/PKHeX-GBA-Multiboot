@@ -7,8 +7,8 @@ test it) with it.
 
 ## 2026-12-07: the full PKHeX port, under way
 
-**Branch** `gba-editor` of HelaFaye/pkhex-gba-multiboot. **Head when written**
-`279d0a3`; the editor's commits since the last entry are listed below.
+**Branch** `gba-editor` of HelaFaye/pkhex-gba-multiboot. **Head before this update**
+`3a489de`; the editor's commits since the last entry are listed below.
 `master` is PKHeX as upstream has it; this branch merges kwsch/master in from
 time to time (the owner does), and `gba/` is a downstream addition, not
 proposed upstream.
@@ -27,7 +27,8 @@ proposed upstream.
 | 34b7f4a | `test/no_assets.py`: no sprite of the ROM's may be packed into the image (sprites are read from the cartridge at run time) |
 | 3355f60 | mail (16), the swarm, gift ribbons; the Mailbox screen |
 | 3bfcb72 | the Battle Frontier: all 66 records (PKHeX's offset rules) and the 14 symbols; its screen |
-| (this entry's commit) | the Hall of Fame: `g3_hof_load`/`g3_hof_commit` (sectors 28, 29), its fields (`sav3_hof_member`), its screens; written after the save, only a sector that changed |
+| (this entry's next commit) | Misc becomes a list: game stats (52, keyed), Trainer Hill times, Blender RPMs, trendy words, decorations (150), paintings (5); `sav3_set_key` now re-keys the 64 game stats as the game does (before, a new key would have changed them) |
+| 3a489de | the Hall of Fame: `g3_hof_load`/`g3_hof_commit` (sectors 28, 29), its fields (`sav3_hof_member`), its screens; written after the save, only a sector that changed |
 | 7bb600d | `src/slots.c`: move, clone and delete between boxes, the party and the daycare, with PKHeX's format changes; START's slot menu |
 
 Earlier, from the audits: 163f4b0 (save integrity), 14da2e1 (flash driver
@@ -44,10 +45,10 @@ mGBA built by gbagate's harness:
 | `make -C gba test` | test_core 89 checks, test_flash 102, test_fields 164: all pass |
 | `make -C gba test ROM=<Emerald> SYM=<pokeemerald.sym>` | test_core 119 checks: all pass (ROM tables, icons, National Dex table, experience tables) |
 | `make -C gba fields-oracle` | 83 PK3 fields read by PKHeX as set |
-| `make -C gba sav-oracle` | 42 values (with 7 slot-operation checks: stats equal PKHeX's own calculation, HP, mail, PP) and 6 pouches: trainer, dex, boxes, events, roamer, clock, daycare, Pokéblocks, swarm, gift ribbons, mail, all 66 Frontier records and 14 symbols, and three Hall of Fame members (in both sectors) read by PKHeX as set, every checksum good |
-| `make -C gba no-assets ROM=... SYM=...` | 10759 pieces of the ROM's artwork; none in the 42012-byte image (a planted icon is caught) |
-| `make -C gba mgba-oracle ROM=<Emerald> GBAGATE=<gbagate>` | all checks pass: Emerald writes a save; the editor makes every kind of edit above by key presses and writes it; the flash is checked by the test's own reader (every other byte unchanged) and by PKHeX; a fresh Emerald continues from it with the edits. The Hall of Fame step edits team 1's first member: sector 28 is rebuilt (checksum, signature), its other data and sectors 29–31 unchanged, PKHeX reads it and finds every checksum good |
-| CI (`.github/workflows/gba.yml`) | success on 1d5b6db, 4417791, 774b8fb, 3f6abd8, a180b19, 279d0a3 (run 47922509700), 1eba204 (run 47922663382); f2c88a6 and after: see the Actions tab |
+| `make -C gba sav-oracle` | 42 values (with 7 slot-operation checks: stats equal PKHeX's own calculation, HP, mail, PP) and 6 pouches: trainer, dex, boxes, events, roamer, clock, daycare, Pokéblocks, swarm, gift ribbons, mail, all 66 Frontier records and 14 symbols, three Hall of Fame members (in both sectors), the 52 game stats (set, then a new key and back), Trainer Hill, Blender, trendy words, decorations and a painting read by PKHeX as set, every checksum good |
+| `make -C gba no-assets ROM=... SYM=...` | 10759 pieces of the ROM's artwork; none in the 45972-byte image (a planted icon is caught) |
+| `make -C gba mgba-oracle ROM=<Emerald> GBAGATE=<gbagate>` | all checks pass: Emerald writes a save; the editor makes every kind of edit above by key presses and writes it; the flash is checked by the test's own reader (every other byte unchanged) and by PKHeX; a fresh Emerald continues from it with the edits. The Misc steps edit Steps (through the key), a trendy word, Desk 1 and a painting's caption; the Hall of Fame step edits team 1's first member: sector 28 is rebuilt (checksum, signature), its other data and sectors 29–31 unchanged, PKHeX reads it and finds every checksum good |
+| CI (`.github/workflows/gba.yml`) | success on 1d5b6db, 4417791, 774b8fb, 3f6abd8, a180b19, 279d0a3 (run 47922509700), 1eba204 (run 47922663382); ffc14c9, 3a489de (the Hall of Fame); later heads: see the Actions tab |
 
 CI runs `make test`, the multiboot build, `fields-oracle` and `sav-oracle`.
 The mGBA test is not in CI: it needs a ROM, which is never committed, and
@@ -67,8 +68,9 @@ gbagate's mGBA harness.
 ### Next, in order
 
 1. The rest of PKHeX's Gen 3 editors, each with an oracle check:
-   - Trainer Hill;
-   - records, decorations, paintings, the trendy word.
+   - the e-Reader berry, Wonder News/Card and the record-mixing gift
+     (PKHeX's Gen 3 event editors);
+   - decoration names read from the cartridge (shown as numbers now).
 2. `.pk3` import and export through the board (moving, cloning and deleting
    are done).
 3. A legality checker: PID/IV methods, EVs, moves.

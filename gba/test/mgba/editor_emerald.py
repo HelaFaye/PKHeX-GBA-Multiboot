@@ -369,11 +369,38 @@ def main(rom, mb_path, out):
     key(e, RIGHT, 5)                             # + 5
     e.shot(os.path.join(out, '5f-events.png'))
     key(e, B)
-    key(e, DOWN)                                 # Roamer, clock, daycare
+    key(e, DOWN)                                 # Misc
     key(e, A)
-    check('Misc opens', status(e)['screen'] == 14)
+    check('Misc opens its list', status(e)['screen'] == 21)
+    key(e, A)                                    # Roamer, clock, swarm
+    check('... the roamer, clock, swarm', status(e)['screen'] == 14)
     key(e, DOWN, 2)                              # Roamer level
     key(e, RIGHT)                                # + 1
+    key(e, B)
+    key(e, DOWN)                                 # Records
+    key(e, A)
+    key(e, DOWN, 5)                              # Steps
+    key(e, RIGHT, 3)                             # + 3 (stored XORed with the key)
+    e.shot(os.path.join(out, '5f2-records.png'))
+    key(e, B)
+    key(e, DOWN)                                 # Trainer Hill, Blender, words
+    key(e, A)
+    key(e, DOWN, 7)                              # KTHXBYE
+    key(e, RIGHT)                                # unlocked (toggled)
+    key(e, B)
+    key(e, DOWN)                                 # Decorations
+    key(e, A)
+    key(e, RIGHT, 2)                             # Desk 1 + 2
+    e.shot(os.path.join(out, '5f3-decorations.png'))
+    key(e, B)
+    key(e, DOWN)                                 # Paintings
+    key(e, A)
+    key(e, A)                                    # Painting 1
+    key(e, DOWN, 3)                              # Caption
+    key(e, RIGHT)                                # + 1
+    e.shot(os.path.join(out, '5f4-painting.png'))
+    key(e, B)
+    key(e, B)
     key(e, B)
     key(e, DOWN)                                 # Daycare
     key(e, A)
@@ -491,6 +518,8 @@ def main(rom, mb_path, out):
               (WALLPAPER0, 1), (0xF80 + 0x1270, 1), (0xF80 + 0x139C + 2, 2),   # wallpaper, flag 1, var 1
               (0xF80 + 0x31DC + 12, 1), (0xF80 + 0x848, 2),                     # roamer level; block 1
               (0xF80 + 0x2BE0, 2),                                              # party mail 1, word 1
+              (0xF80 + 0x159C + 20, 4), (0xF80 + 0x2E20, 1),                    # Steps; trendy word 0
+              (0xF80 + 0x2734, 1), (0xF80 + 0x2F90 + 0xA, 1),                   # Desk 1; painting 1 caption
               (0xCDC + 4, 2),                                                   # Tower Single Lv50 streak
               (BOX0, 80), (BOX0 + 5 * 80, 80), (BOX0 + 6 * 80, 80)]             # box 1: slots 1, 6, 7
     s0, s1, s5, s6 = (data1[BOX0 + k * 80:BOX0 + (k + 1) * 80] for k in (0, 1, 5, 6))
@@ -498,6 +527,13 @@ def main(rom, mb_path, out):
     check('Box: slot 1 moved to slot 7 (byte for byte), slot 1 empty', s6 == data0[BOX0:BOX0 + 80] and not any(s0))
     t0, t1 = (struct.unpack('<H', d[0xCDC + 4:0xCDC + 6])[0] for d in (data0, data1))
     check('Battle Frontier: the Tower\'s Single Lv50 streak + 7 (%d -> %d)' % (t0, t1), t1 == (t0 + 7) & 0xFFFF)
+    seckey = struct.unpack('<I', data1[0xAC:0xB0])[0]
+    st0, st1 = (struct.unpack('<I', d[0xF80 + 0x159C + 20:0xF80 + 0x159C + 24])[0] ^ seckey for d in (data0, data1))
+    check('Records: Steps + 3, through the security key (%d -> %d)' % (st0, st1), st1 == (st0 + 3) & 0xFFFFFFFF)
+    check('Trendy word KTHXBYE toggled', (data0[0xF80 + 0x2E20] ^ data1[0xF80 + 0x2E20]) == 1)
+    check('Decorations: Desk 1 + 2 (%d -> %d)' % (data0[0xF80 + 0x2734], data1[0xF80 + 0x2734]),
+          data1[0xF80 + 0x2734] == (data0[0xF80 + 0x2734] + 2) & 0xFF)
+    check('Paintings: painting 1 caption + 1', data1[0xF80 + 0x2F9A] == (data0[0xF80 + 0x2F9A] + 1) & 0xFF)
     w0, w1 = (struct.unpack('<H', d[0xF80 + 0x2BE0:0xF80 + 0x2BE2])[0] for d in (data0, data1))
     check('Mailbox: party mail 1, word 1 + 1 (%#x -> %#x)' % (w0, w1), w1 == (w0 + 1) & 0xFFFF)
     check('Misc: the roamer\'s level + 1 (%d -> %d)' % (data0[0xF80 + 0x31DC + 12], data1[0xF80 + 0x31DC + 12]),
@@ -592,6 +628,16 @@ def main(rom, mb_path, out):
             check('PKHeX: the roamer\'s level + 1, the first Pokeblock colour 3 spicy 10, the rest as they were',
                   a['emerald']['roamer']['level'] == b['emerald']['roamer']['level'] + 1 and
                   a['emerald']['pokeblocks'][0][:2] == [3, 10] and a['emerald']['pokeblocks'][1:] == b['emerald']['pokeblocks'][1:])
+            ea_, eb_ = a['emerald'], b['emerald']
+            check('PKHeX: Steps + 3, every other game stat as it was',
+                  ea_['records'][5] == eb_['records'][5] + 3 and ea_['records'][:5] == eb_['records'][:5] and
+                  ea_['records'][6:] == eb_['records'][6:])
+            check('PKHeX: KTHXBYE toggled, Desk 1 + 2, painting 1 caption + 1, the rest as it was',
+                  set(ea_['trendy']) ^ set(eb_['trendy']) == {0} and
+                  ea_['decorations'][0] == eb_['decorations'][0] + 2 and ea_['decorations'][1:] == eb_['decorations'][1:] and
+                  ea_['paintings'][0]['caption'] == eb_['paintings'][0]['caption'] + 1 and
+                  ea_['paintings'][1:] == eb_['paintings'][1:] and
+                  ea_['trainer_hill'] == eb_['trainer_hill'] and ea_['blender_rpm'] == eb_['blender_rpm'])
             ha, hb = a['emerald']['hof'], b['emerald']['hof']
             check('PKHeX: the Hall of Fame: team 1 member 1 as edited, the rest as it was (%s)' % ha[:1],
                   ha and ha[0]['at'][:2] == [0, 0] and ha[0]['at'][3] == (hb[0]['at'][3] + 5 if hb and hb[0]['at'][:2] == [0, 0] else 5)

@@ -117,6 +117,147 @@ const sfield_t sav3e_mail[] = {
 const int sav3e_mail_count = sizeof sav3e_mail / sizeof sav3e_mail[0];
 uint32_t sav3_mail_base(int k) { return 0x2BE0 + 0x24u * (uint32_t)k; }
 
+
+/* Game stats (RecID3Emerald): 64 u32 at SaveBlock1 + 0x159C, each XORed with the
+ * security key; the game uses the first 52, which PKHeX's Records editor names. */
+const sfield_t sav3e_records[] = {
+    T("Saved game", SB_LARGE, 0x159C + 0, 4, FK_NUM, 1),
+    T("1st HoF time", SB_LARGE, 0x159C + 4, 4, FK_HEX, 1),
+    T("Started trends", SB_LARGE, 0x159C + 8, 4, FK_NUM, 1),
+    T("Planted berries", SB_LARGE, 0x159C + 12, 4, FK_NUM, 1),
+    T("Traded bikes", SB_LARGE, 0x159C + 16, 4, FK_NUM, 1),
+    T("Steps", SB_LARGE, 0x159C + 20, 4, FK_NUM, 1),
+    T("Interviewed", SB_LARGE, 0x159C + 24, 4, FK_NUM, 1),
+    T("Total battles", SB_LARGE, 0x159C + 28, 4, FK_NUM, 1),
+    T("Wild battles", SB_LARGE, 0x159C + 32, 4, FK_NUM, 1),
+    T("Trainer battles", SB_LARGE, 0x159C + 36, 4, FK_NUM, 1),
+    T("Entered HoF", SB_LARGE, 0x159C + 40, 4, FK_NUM, 1),
+    T("Captures", SB_LARGE, 0x159C + 44, 4, FK_NUM, 1),
+    T("Fish captures", SB_LARGE, 0x159C + 48, 4, FK_NUM, 1),
+    T("Hatched eggs", SB_LARGE, 0x159C + 52, 4, FK_NUM, 1),
+    T("Evolved", SB_LARGE, 0x159C + 56, 4, FK_NUM, 1),
+    T("Used PokeCenter", SB_LARGE, 0x159C + 60, 4, FK_NUM, 1),
+    T("Rested at home", SB_LARGE, 0x159C + 64, 4, FK_NUM, 1),
+    T("Safari Zone", SB_LARGE, 0x159C + 68, 4, FK_NUM, 1),
+    T("Used Cut", SB_LARGE, 0x159C + 72, 4, FK_NUM, 1),
+    T("Used Rock Smash", SB_LARGE, 0x159C + 76, 4, FK_NUM, 1),
+    T("Moved sec. base", SB_LARGE, 0x159C + 80, 4, FK_NUM, 1),
+    T("Trades", SB_LARGE, 0x159C + 84, 4, FK_NUM, 1),
+    T("Unknown 22", SB_LARGE, 0x159C + 88, 4, FK_NUM, 1),
+    T("Link wins", SB_LARGE, 0x159C + 92, 4, FK_NUM, 1),
+    T("Link losses", SB_LARGE, 0x159C + 96, 4, FK_NUM, 1),
+    T("Link draws", SB_LARGE, 0x159C + 100, 4, FK_NUM, 1),
+    T("Used Splash", SB_LARGE, 0x159C + 104, 4, FK_NUM, 1),
+    T("Used Struggle", SB_LARGE, 0x159C + 108, 4, FK_NUM, 1),
+    T("Slot jackpots", SB_LARGE, 0x159C + 112, 4, FK_NUM, 1),
+    T("Roulette streak", SB_LARGE, 0x159C + 116, 4, FK_NUM, 1),
+    T("Battle Tower", SB_LARGE, 0x159C + 120, 4, FK_NUM, 1),
+    T("Unknown 31", SB_LARGE, 0x159C + 124, 4, FK_NUM, 1),
+    T("Tower best", SB_LARGE, 0x159C + 128, 4, FK_NUM, 1),
+    T("Pokeblocks", SB_LARGE, 0x159C + 132, 4, FK_NUM, 1),
+    T("Blocks, friends", SB_LARGE, 0x159C + 136, 4, FK_NUM, 1),
+    T("Link contests", SB_LARGE, 0x159C + 140, 4, FK_NUM, 1),
+    T("Contests", SB_LARGE, 0x159C + 144, 4, FK_NUM, 1),
+    T("Contests won", SB_LARGE, 0x159C + 148, 4, FK_NUM, 1),
+    T("Shopped", SB_LARGE, 0x159C + 152, 4, FK_NUM, 1),
+    T("Used Itemfinder", SB_LARGE, 0x159C + 156, 4, FK_NUM, 1),
+    T("Rained on", SB_LARGE, 0x159C + 160, 4, FK_NUM, 1),
+    T("Checked dex", SB_LARGE, 0x159C + 164, 4, FK_NUM, 1),
+    T("Got ribbons", SB_LARGE, 0x159C + 168, 4, FK_NUM, 1),
+    T("Ledges jumped", SB_LARGE, 0x159C + 172, 4, FK_NUM, 1),
+    T("Watched TV", SB_LARGE, 0x159C + 176, 4, FK_NUM, 1),
+    T("Checked clock", SB_LARGE, 0x159C + 180, 4, FK_NUM, 1),
+    T("Lottery wins", SB_LARGE, 0x159C + 184, 4, FK_NUM, 1),
+    T("Used daycare", SB_LARGE, 0x159C + 188, 4, FK_NUM, 1),
+    T("Cable car", SB_LARGE, 0x159C + 192, 4, FK_NUM, 1),
+    T("Hot springs", SB_LARGE, 0x159C + 196, 4, FK_NUM, 1),
+    T("Union Room", SB_LARGE, 0x159C + 200, 4, FK_NUM, 1),
+    T("Berry Crush", SB_LARGE, 0x159C + 204, 4, FK_NUM, 1),
+};
+const int sav3e_records_count = sizeof sav3e_records / sizeof sav3e_records[0];
+
+/* Trainer Hill best times (frames, by mode: SaveBlock1 + 0x3718), the Berry Blender's
+ * best RPMs (+ 0x9BC), and the 33 trendy words unlocked (bits from + 0x2E20). */
+#define B(name, bit) { { name, 0x2E20 + (bit) / 8, 1, (bit) % 8, 1, FK_NUM }, SB_LARGE, 0 }
+const sfield_t sav3e_hill[] = {
+    T("Hill Normal", SB_LARGE, 0x3718, 4, FK_NUM, 0),
+    T("Hill Variety", SB_LARGE, 0x371C, 4, FK_NUM, 0),
+    T("Hill Unique", SB_LARGE, 0x3720, 4, FK_NUM, 0),
+    T("Hill Expert", SB_LARGE, 0x3724, 4, FK_NUM, 0),
+    T("Blender RPM 1", SB_LARGE, 0x9BC, 2, FK_NUM, 0),
+    T("Blender RPM 2", SB_LARGE, 0x9BE, 2, FK_NUM, 0),
+    T("Blender RPM 3", SB_LARGE, 0x9C0, 2, FK_NUM, 0),
+    B("KTHXBYE", 0),
+    B("YESSIR", 1),
+    B("AVANTGARDE", 2),
+    B("COUPLE", 3),
+    B("MUCHOBLIGED", 4),
+    B("YEEHAW", 5),
+    B("MEGA", 6),
+    B("ONEHITKO", 7),
+    B("DESTINY", 8),
+    B("CANCEL", 9),
+    B("NEW", 10),
+    B("FLATTEN", 11),
+    B("KIDDING", 12),
+    B("LOSER", 13),
+    B("LOSING", 14),
+    B("HAPPENING", 15),
+    B("HIPAND", 16),
+    B("SHAKE", 17),
+    B("SHADY", 18),
+    B("UPBEAT", 19),
+    B("MODERN", 20),
+    B("SMELLYA", 21),
+    B("BANG", 22),
+    B("KNOCKOUT", 23),
+    B("HASSLE", 24),
+    B("WINNER", 25),
+    B("FEVER", 26),
+    B("WANNABE", 27),
+    B("BABY", 28),
+    B("HEART", 29),
+    B("OLD", 30),
+    B("YOUNG", 31),
+    B("UGLY", 32),
+};
+const int sav3e_hill_count = sizeof sav3e_hill / sizeof sav3e_hill[0];
+
+/* A painting (Paintings3), from its own start: sav3_painting_base(k), 5 of 0x20 at
+ * SaveBlock1 + 0x2F90. The species is internal. */
+const sfield_t sav3e_painting[] = {
+    T("Species", SB_LARGE, 0x08, 2, FK_SPECIES, 0),
+    T("Nickname", SB_LARGE, 0x0B, 10, FK_TEXT, 0),
+    T("OT", SB_LARGE, 0x16, 7, FK_TEXT, 0),
+    T("Caption", SB_LARGE, 0x0A, 1, FK_NUM, 0),
+    T("PID", SB_LARGE, 0x00, 4, FK_HEX, 0),
+    T("TID", SB_LARGE, 0x04, 2, FK_NUM, 0),
+    T("SID", SB_LARGE, 0x06, 2, FK_NUM, 0),
+};
+const int sav3e_painting_count = sizeof sav3e_painting / sizeof sav3e_painting[0];
+uint32_t sav3_painting_base(int k) { return 0x2F90 + 0x20u * (uint32_t)k; }
+
+/* The decorations owned (DecorationInventory3): 150 bytes at SaveBlock1 + 0x2734, a
+ * decoration's number each, by category. */
+static const struct { const char *name; uint8_t n; } deco_cats[] = {
+    {"Desk", 10}, {"Chair", 10}, {"Plant", 10}, {"Ornament", 30},
+    {"Mat", 30}, {"Poster", 10}, {"Doll", 40}, {"Cushion", 10},
+};
+void sav3e_decor_table(sfield_t out[DECOR_SLOTS]) {
+    static char names[DECOR_SLOTS][13];
+    int i = 0;
+    for (unsigned c = 0; c < sizeof deco_cats / sizeof deco_cats[0]; c++)
+        for (int k = 0; k < deco_cats[c].n; k++, i++) {
+            char *p = names[i];
+            for (const char *q = deco_cats[c].name; *q; q++) *p++ = *q;
+            *p++ = ' ';
+            if (k + 1 >= 10) *p++ = (char)('0' + (k + 1) / 10);
+            *p++ = (char)('0' + (k + 1) % 10);
+            *p = 0;
+            out[i] = (sfield_t){ { names[i], (uint16_t)(0x2734 + i), 1, 0, 0, FK_NUM }, SB_LARGE, 0 };
+        }
+}
+
 #define H(name, off, size, shift, bits, kind) { { name, off, size, shift, bits, kind }, SB_HOF, 0 }
 const sfield_t sav3_hof_member[] = {
     H("Species", 8, 2, 0, 9, FK_SPECIES),
@@ -166,6 +307,10 @@ void sav3_set_key(g3_save_t *s, uint32_t key) {
             sav3_item_get(s, &sav3e_pouches[p], i, &it, &counts[p][i]);
         }
     uint8_t *k2 = g3_sb2(s) + 0xAC;
+    /* the game stats, all 64 as the game re-keys them (ApplyNewEncryptionKeyToGameStats) */
+    const uint32_t flip = sav3_key(s) ^ key;
+    uint8_t *gs = g3_sb1(s) + 0x159C;
+    for (int k = 0; k < 64 * 4; k++) gs[k] ^= (uint8_t)(flip >> (8 * (k & 3)));
     k2[0] = (uint8_t)key; k2[1] = (uint8_t)(key >> 8); k2[2] = (uint8_t)(key >> 16); k2[3] = (uint8_t)(key >> 24);
     n = 0;
     for (int k = 0; k < sav3e_trainer_count; k++)

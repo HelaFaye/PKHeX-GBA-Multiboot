@@ -205,6 +205,42 @@ int main(int argc, char **argv) {
     slot_delete(&s, b1);
     CHECK("delete box 1/2", !slot_present(&s, b1));
     CHECK("an empty slot moves nowhere", slot_move(&s, &env, b0, b1) == -1);
+    /* game stats: record k = 1000 + k (keyed); then the key changed: they must hold */
+    for (int k = 0; k < sav3e_records_count; k++) sav3_set(&s, &sav3e_records[k], 1000u + (uint32_t)k);
+    const uint32_t key0 = sav3_key(&s);
+    sav3_set_key(&s, 0x5A5AA5A5u);
+    int rec_ok = 1;
+    for (int k = 0; k < sav3e_records_count; k++) rec_ok &= sav3_get(&s, &sav3e_records[k]) == 1000u + (uint32_t)k;
+    sav3_set_key(&s, key0);                      /* and back: PKHeX is told the first key */
+    CHECK("52 game stats set, and unchanged by a new security key", rec_ok && sav3e_records_count == 52);
+    /* Trainer Hill, Blender, trendy words 0, 7, 32 */
+    for (int k = 0; k < sav3e_hill_count; k++) {
+        const char *n = sav3e_hill[k].f.name;
+        if (k < 4) sav3_set(&s, &sav3e_hill[k], 3600u * (uint32_t)(k + 1));
+        else if (k < 7) sav3_set(&s, &sav3e_hill[k], 100u + (uint32_t)k);
+        else if (!strcmp(n, "KTHXBYE") || !strcmp(n, "ONEHITKO") || !strcmp(n, "UGLY")) sav3_set(&s, &sav3e_hill[k], 1);
+    }
+    /* decorations: Desk 1 = 1, Ornament 30 = 77, Cushion 10 = 120 */
+    static sfield_t deco[DECOR_SLOTS];
+    sav3e_decor_table(deco);
+    CHECK("decoration names", !strcmp(deco[0].f.name, "Desk 1") && !strcmp(deco[59].f.name, "Ornament 30") &&
+          !strcmp(deco[149].f.name, "Cushion 10"));
+    sav3_set(&s, &deco[0], 1);
+    sav3_set(&s, &deco[59], 77);
+    sav3_set(&s, &deco[149], 120);
+    /* painting 3: every field */
+    for (int j = 0; j < sav3e_painting_count; j++) {
+        sfield_t f = sav3_at(&sav3e_painting[j], sav3_painting_base(2));
+        if (f.f.kind == FK_TEXT) {
+            const char *a = j == 1 ? "ZIGGY" : "MAY";
+            uint8_t *t = sav3_block(&s, &f) + f.f.off;
+            memset(t, 0xFF, f.f.size);
+            for (int c = 0; a[c]; c++) t[c] = g3_from_font((uint8_t)a[c]);
+        } else {
+            static const uint32_t v[] = {288, 0, 0, 7, 0xCAFEF00D, 4242, 2424};   /* 288: Zigzagoon */
+            sav3_set(&s, &f, v[j]);
+        }
+    }
     /* Hall of Fame entry 42 (sector 29): two members; entry 1 member 6 (sector 28) */
     static uint8_t hof[G3_HOF_SIZE];
     s.hof = hof;

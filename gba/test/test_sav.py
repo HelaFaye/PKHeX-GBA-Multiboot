@@ -55,6 +55,17 @@ def main(path, oracle):
     want.update({
         'frontier records (%d)' % len(e['frontier']): ((len(e['frontier']), bad[:3]), (66, [])),
     })
+    rec = e['records']
+    want.update({
+        'game stats 0..51 (a new key on the way)': (rec[:52], [1000 + k for k in range(52)]),
+        'trainer hill': (e['trainer_hill'], [3600, 7200, 10800, 14400]),
+        'blender rpm': (e['blender_rpm'], [104, 105, 106]),
+        'trendy words': (e['trendy'], [0, 7, 32]),
+        'decorations': ([(k, v) for k, v in enumerate(e['decorations']) if v], [(0, 1), (59, 77), (149, 120)]),
+        'painting 3': (e['paintings'][2], {'species': 263, 'nickname': 'ZIGGY', 'ot': 'MAY', 'caption': 7,
+                                           'pid': 0xCAFEF00D, 'tid': 4242, 'sid': 2424}),
+        'other paintings empty': ([p['species'] for k, p in enumerate(e['paintings']) if k != 2], [0] * 4),
+    })
     want['hall of fame'] = (e['hof'], [
         {'at': [0, 5, 386, 77, 0x01020304, 65535, 0], 'nickname': 'DEOXYS'},
         {'at': [41, 0, 252, 100, 0xDEADBEEF, 12345, 54321], 'nickname': 'TREECKO'},

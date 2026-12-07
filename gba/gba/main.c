@@ -56,7 +56,7 @@ static int s_dirty;
 
 enum { SCR_MON = 3, SCR_NAME, SCR_CONFIRM, SCR_ERROR, SCR_FIELDS, SCR_HOME, SCR_TRAINER, SCR_BAG,
        SCR_DEX, SCR_BOXES, SCR_EVENTS, SCR_MISC, SCR_DAYCARE, SCR_BLOCKS, SCR_MAIL, SCR_FRONTIER, SCR_SLOTMENU,
-       SCR_HOF };
+       SCR_HOF, SCR_MISCMENU };
 
 static char buf[32];
 
@@ -556,10 +556,11 @@ static void list_screen(const char *title, const sfield_t *table, int n, int scr
             if (f->f.kind == FK_TEXT) g3_decode(sav3_block(&s_save, f) + f->f.off, f->f.size, v);
             else if (f->f.kind == FK_HEX) fmt_hex(v, x, 8);
             else if (f->f.kind == FK_ITEM) romdata_item_name(&s_rd, (uint16_t)x, v);
+            else if (f->f.kind == FK_SPECIES && !x) { v[0] = '-'; v[1] = 0; }
             else if (f->f.kind == FK_SPECIES) romdata_species_name(&s_rd, (uint16_t)x, v);
             else fmt_u(v, x, 1);
-            putn(0, 1 + r, on ? PAL_SEL : PAL_TEXT, f->f.name, 15);
-            putn(15, 1 + r, on ? PAL_SEL : PAL_FIELD, v, 15);
+            putn(0, 1 + r, on ? PAL_SEL : PAL_TEXT, f->f.name, 16);
+            putn(16, 1 + r, on ? PAL_SEL : PAL_FIELD, v, 14);
         }
         footer("<>:1 A+<>:10 A:name B:back");
         const int k = wait_key();
@@ -641,7 +642,46 @@ static void bag_screen(void) {
 }
 
 static void trainer_screen(void) { list_screen("Trainer info", sav3e_trainer, sav3e_trainer_count, SCR_TRAINER, 0); }
-static void misc_screen(void) { list_screen("Misc", sav3e_misc, sav3e_misc_count, SCR_MISC, 0); }
+/* A list of choices: the one picked, or -1 for B. */
+static int choose(const char *title, const char *const *items, int n, int screen, int *sel) {
+    for (;;) {
+        g_status.screen = (uint32_t)screen;
+        g_status.erow = (uint32_t)*sel;
+        header(title);
+        for (int k = 0; k < n; k++) putn(1, 2 + k, k == *sel ? PAL_SEL : PAL_FIELD, items[k], 28);
+        footer("A:open  B:back");
+        const int k = wait_key();
+        if (k & KEY_B) return -1;
+        if (k & KEY_UP) *sel = (*sel + n - 1) % n;
+        if (k & KEY_DOWN) *sel = (*sel + 1) % n;
+        if (k & KEY_A) return *sel;
+    }
+}
+
+static void paintings_screen(void) {
+    static const char *const items[PAINTINGS] = {"Painting 1 (Cool)", "Painting 2 (Beauty)", "Painting 3 (Cute)",
+                                                 "Painting 4 (Smart)", "Painting 5 (Tough)"};
+    int sel = 0, k;
+    while ((k = choose("Paintings", items, PAINTINGS, SCR_MISCMENU, &sel)) >= 0)
+        list_screen(items[k], sav3e_painting, sav3e_painting_count, SCR_MISC, sav3_painting_base(k));
+}
+
+/* PKHeX's Misc editors: roamer, clock, swarm and gift ribbons; the game
+ * stats; Trainer Hill, the Blender and trendy words; decorations; paintings. */
+static void misc_screen(void) {
+    static const char *const items[] = {"Roamer, clock, swarm", "Records (game stats)",
+                                        "Trainer Hill, Blender, words", "Decorations", "Paintings"};
+    static sfield_t deco[DECOR_SLOTS];
+    if (!deco[0].f.name) sav3e_decor_table(deco);
+    int sel = 0, k;
+    while ((k = choose("Misc", items, 5, SCR_MISCMENU, &sel)) >= 0) {
+        if (k == 0) list_screen("Misc", sav3e_misc, sav3e_misc_count, SCR_MISC, 0);
+        if (k == 1) list_screen("Records", sav3e_records, sav3e_records_count, SCR_MISC, 0);
+        if (k == 2) list_screen("Trainer Hill etc.", sav3e_hill, sav3e_hill_count, SCR_MISC, 0);
+        if (k == 3) list_screen("Decorations", deco, DECOR_SLOTS, SCR_MISC, 0);
+        if (k == 4) paintings_screen();
+    }
+}
 
 /* Mail: the party's 6 and the PC mailbox's 10, as PKHeX's Mailbox editor. */
 static void mail_screen(void) {
@@ -1001,7 +1041,7 @@ static void events_screen(void) {
 }
 
 static const char *const sav_items[] = {"Trainer info", "Bag", "Pokedex", "Boxes", "Event flags",
-                                        "Misc: roamer, clock, swarm", "Daycare", "Pokeblocks", "Mailbox",
+                                        "Misc, records, decorations", "Daycare", "Pokeblocks", "Mailbox",
                                         "Battle Frontier", "Hall of Fame",
                                         "Write to cartridge", "Undo all edits"};
 #define SAV_ITEMS 13

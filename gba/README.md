@@ -56,7 +56,18 @@ on .NET, and this program is C for a 16 MHz ARM7 with 256 KB of RAM.
      - **Event flags:** the 2400 flags (A toggles one), and with START the
        256 variables (Left/Right, A held by 16). These are raw, as in PKHeX's
        editor.
-     - **Misc:** the roamer (species, level, HP, PID, IVs, status, contest
+     - **Misc** opens a list:
+       - **Records:** the 52 game stats the game counts (steps, battles,
+         captures...), stored XORed with the security key as Emerald keeps
+         them;
+       - **Trainer Hill, Blender, words:** the four Trainer Hill best times
+         (frames), the Berry Blender's three best RPMs, and the 33 trendy
+         words unlocked;
+       - **Decorations:** the 150 slots of the decoration case by category
+         (a decoration's number each);
+       - **Paintings:** the five contest paintings (species, nickname, OT,
+         caption, PID, IDs);
+       - and the roamer (species, level, HP, PID, IVs, status, contest
        stats, active), the clock's start and running time, the daycare's
        experience counts and egg seed, the swarm (species, map, level, moves,
        chance, days left), and the 11 gift ribbons.

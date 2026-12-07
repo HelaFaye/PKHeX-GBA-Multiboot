@@ -115,6 +115,14 @@ var json = new {
             author = m.AuthorName, tid = (int)m.AuthorTID, sid = (int)m.AuthorSID, species = (int)m.AppearPKM,
             type = m.MailType }).ToArray(),
         frontier = GetFrontier(e),
+        records = Enumerable.Range(0, 64).Select(i => (long)e.GetRecord(i)).ToArray(),
+        trainer_hill = Enumerable.Range(0, 4).Select(i => (long)e.LargeBlock.GetTrainerHillRecord((TrainerHillMode3E)i)).ToArray(),
+        blender_rpm = Enumerable.Range(0, 3).Select(i => (int)e.LargeBlock.GetBerryBlenderRPMRecord(i)).ToArray(),
+        trendy = Enumerable.Range(0, 33).Where(i => e.LargeBlock.GetTrendyWordUnlocked((TrendyWord3E)i)).ToArray(),
+        decorations = GetDecorations(e),
+        paintings = Enumerable.Range(0, 5).Select(i => e.LargeBlock.GetPainting(i, e.Japanese)).Select(p => new {
+            species = (int)p.Species, nickname = p.Nickname, ot = p.OT, caption = (int)p.Caption,
+            pid = (long)p.PID, tid = (int)p.TID, sid = (int)p.SID }).ToArray(),
         // every Hall of Fame member with a species: [entry, member, species, level, pid, tid, sid] + nickname
         hof = HallFame3Entry.GetEntries(e).SelectMany((en, i) => en.Team.Select((m, j) => (i, j, m)))
             .Where(x => x.m.Species != 0)
@@ -134,6 +142,22 @@ var json = new {
 };
 Console.WriteLine(JsonSerializer.Serialize(json, new JsonSerializerOptions { WriteIndented = true }));
 return 0;
+
+// the 150 decorations owned, in PKHeX's category order
+static int[] GetDecorations(SAV3E e)
+{
+    var d = e.LargeBlock.Decorations;
+    var all = new System.Collections.Generic.List<int>();
+    foreach (var x in d.Desk) all.Add((int)x);
+    foreach (var x in d.Chair) all.Add((int)x);
+    foreach (var x in d.Plant) all.Add((int)x);
+    foreach (var x in d.Ornament) all.Add((int)x);
+    foreach (var x in d.Mat) all.Add((int)x);
+    foreach (var x in d.Poster) all.Add((int)x);
+    foreach (var x in d.Doll) all.Add((int)x);
+    foreach (var x in d.Cushion) all.Add((int)x);
+    return all.ToArray();
+}
 
 // every valid Frontier record, as [facility, mode, record, stat, value]
 static int[][] GetFrontier(SAV3E e)
