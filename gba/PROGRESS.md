@@ -27,7 +27,7 @@ proposed upstream.
 | 34b7f4a | `test/no_assets.py`: no sprite of the ROM's may be packed into the image (sprites are read from the cartridge at run time) |
 | 3355f60 | mail (16), the swarm, gift ribbons; the Mailbox screen |
 | 3bfcb72 | the Battle Frontier: all 66 records (PKHeX's offset rules) and the 14 symbols; its screen |
-| (this entry's next commit) | Misc becomes a list: game stats (52, keyed), Trainer Hill times, Blender RPMs, trendy words, decorations (150), paintings (5); `sav3_set_key` now re-keys the 64 game stats as the game does (before, a new key would have changed them) |
+| 7dc664c | Misc becomes a list: game stats (52, keyed), Trainer Hill times, Blender RPMs, trendy words, decorations (150), paintings (5); `sav3_set_key` now re-keys the 64 game stats as the game does (before, a new key would have changed them) |
 | 3a489de | the Hall of Fame: `g3_hof_load`/`g3_hof_commit` (sectors 28, 29), its fields (`sav3_hof_member`), its screens; written after the save, only a sector that changed |
 | 7bb600d | `src/slots.c`: move, clone and delete between boxes, the party and the daycare, with PKHeX's format changes; START's slot menu |
 
