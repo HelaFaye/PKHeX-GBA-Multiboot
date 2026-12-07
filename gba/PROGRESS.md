@@ -26,7 +26,7 @@ proposed upstream.
 | f2c88a6 | the roamer, the clock, the daycare (its two Pokémon in the editor, EXP, seed), the Pokéblock case; their screens |
 | 34b7f4a | `test/no_assets.py`: no sprite of the ROM's may be packed into the image (sprites are read from the cartridge at run time) |
 | 3355f60 | mail (16), the swarm, gift ribbons; the Mailbox screen |
-| (next commit) | the Battle Frontier: all 66 records (PKHeX's offset rules) and the 14 symbols; its screen |
+| 3bfcb72 | the Battle Frontier: all 66 records (PKHeX's offset rules) and the 14 symbols; its screen |
 
 Earlier, from the audits: 163f4b0 (save integrity), 14da2e1 (flash driver
 tests), ecf1ef4 (the oracle's Makefile rule).
