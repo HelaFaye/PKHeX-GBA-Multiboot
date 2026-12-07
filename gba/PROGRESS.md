@@ -25,7 +25,7 @@ proposed upstream.
 | a180b19, 279d0a3 | Pokédex (National Dex, seen in all three places), box names and wallpapers, event flags and variables; their screens |
 | f2c88a6 | the roamer, the clock, the daycare (its two Pokémon in the editor, EXP, seed), the Pokéblock case; their screens |
 | 34b7f4a | `test/no_assets.py`: no sprite of the ROM's may be packed into the image (sprites are read from the cartridge at run time) |
-| (next commit) | mail (16), the swarm, gift ribbons; the Mailbox screen |
+| 3355f60 | mail (16), the swarm, gift ribbons; the Mailbox screen |
 
 Earlier, from the audits: 163f4b0 (save integrity), 14da2e1 (flash driver
 tests), ecf1ef4 (the oracle's Makefile rule).
