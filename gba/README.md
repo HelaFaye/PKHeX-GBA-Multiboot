@@ -67,6 +67,13 @@ on .NET, and this program is C for a 16 MHz ARM7 with 256 KB of RAM.
          (a decoration's number each);
        - **Paintings:** the five contest paintings (species, nickname, OT,
          caption, PID, IDs);
+       - **Mystery Gift:** Wonder News (ID, send type, background, title, 10
+         lines), the Wonder Card (flag, icon, ID number, type, background,
+         stamps, title, subtitle, 4 lines, 2 footers), its stats (wins,
+         losses, trades, the 7 stamps) and the record-mixing gift. Fields
+         follow pret's layout. A structure's checksum is set again only if
+         you edited it. Western saves only for now. Lines of 40 letters
+         scroll in the name editor;
        - and the roamer (species, level, HP, PID, IVs, status, contest
        stats, active), the clock's start and running time, the daycare's
        experience counts and egg seed, the swarm (species, map, level, moves,

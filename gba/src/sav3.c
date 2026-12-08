@@ -258,6 +258,78 @@ void sav3e_decor_table(sfield_t out[DECOR_SLOTS]) {
         }
 }
 
+
+/* Mystery Gift (Gen3MysteryData) and the record-mixing gift, Western Emerald's
+ * layout (SaveBlock3LargeE; Japanese saves keep shorter ones). The fields are
+ * pret's (pokeemerald include/global.h: WonderNews, WonderCard,
+ * WonderCardMetadata): PKHeX reads the card's subtitle at 0x20, the Japanese
+ * place, and 16 bits of its 32-bit ID number. Each structure
+ * starts with its u16 checksum; the fields are from its own start. */
+const sav3_gift_t sav3e_gifts[GIFTS] = {
+    {"Wonder News", 0x322C, 448, GIFT_CRC},
+    {"Wonder Card", 0x33EC, 336, GIFT_CRC},
+    {"Wonder Card stats", 0x353C, 40, GIFT_CRC},
+    {"Record-mixing gift", 0x3B14, 8, GIFT_SUM},
+};
+
+/* Gen3MysteryData's CRC: CRC-16 (reflected 0x8408) from 0x1121, inverted;
+ * worked out bit by bit rather than from PKHeX's table. */
+static uint16_t gift_crc(const uint8_t *p, int n) {
+    uint16_t c = 0x1121;
+    for (int i = 0; i < n; i++) {
+        uint16_t t = (uint8_t)(p[i] ^ c);
+        for (int b = 0; b < 8; b++) t = (t & 1) ? (uint16_t)((t >> 1) ^ 0x8408) : (uint16_t)(t >> 1);
+        c = (uint16_t)(t ^ (c >> 8));
+    }
+    return (uint16_t)~c;
+}
+
+static uint16_t gift_sum(const sav3_gift_t *g, const uint8_t *p) {
+    if (g->kind == GIFT_CRC) return gift_crc(p + 4, g->size - 4);
+    uint16_t c = 0;                             /* CheckSum16: the bytes added */
+    for (int i = 4; i < g->size; i++) c = (uint16_t)(c + p[i]);
+    return c;
+}
+
+int sav3_gift_ok(g3_save_t *s, const sav3_gift_t *g) {
+    const uint8_t *p = g3_sb1(s) + g->off;
+    return (p[0] | p[1] << 8) == gift_sum(g, p);
+}
+
+void sav3_gift_fix(g3_save_t *s, const sav3_gift_t *g) {
+    uint8_t *p = g3_sb1(s) + g->off;
+    const uint16_t c = gift_sum(g, p);
+    p[0] = (uint8_t)c;
+    p[1] = (uint8_t)(c >> 8);
+}
+
+#define G(name, off, size, kind) { { name, off, size, 0, 0, kind }, SB_LARGE, 0 }
+#define GB(name, off, shift, bits) { { name, off, 1, shift, bits, FK_NUM }, SB_LARGE, 0 }
+static const sfield_t news_fields[] = {
+    G("News ID", 4, 2, FK_NUM), G("Send type", 6, 1, FK_NUM), G("Background", 7, 1, FK_NUM), G("Title", 8, 40, FK_TEXT),
+    G("Body 1", 48, 40, FK_TEXT), G("Body 2", 88, 40, FK_TEXT), G("Body 3", 128, 40, FK_TEXT), G("Body 4", 168, 40, FK_TEXT), G("Body 5", 208, 40, FK_TEXT), G("Body 6", 248, 40, FK_TEXT), G("Body 7", 288, 40, FK_TEXT), G("Body 8", 328, 40, FK_TEXT), G("Body 9", 368, 40, FK_TEXT), G("Body 10", 408, 40, FK_TEXT),
+};
+static const sfield_t card_fields[] = {
+    G("Flag ID", 4, 2, FK_NUM), G("Icon", 6, 2, FK_SPECIES), G("ID number", 8, 4, FK_NUM),
+    GB("Type", 0xC, 0, 2), GB("Background", 0xC, 2, 4), GB("Send type", 0xC, 6, 2), G("Max stamps", 0xD, 1, FK_NUM),
+    G("Title", 0xE, 40, FK_TEXT), G("Subtitle", 0x36, 40, FK_TEXT),
+    G("Body 1", 0x5E, 40, FK_TEXT), G("Body 2", 0x86, 40, FK_TEXT), G("Body 3", 0xAE, 40, FK_TEXT),
+    G("Body 4", 0xD6, 40, FK_TEXT), G("Footer 1", 0xFE, 40, FK_TEXT), G("Footer 2", 0x126, 40, FK_TEXT),
+};
+static const sfield_t stats_fields[] = {
+    G("Wins", 4, 2, FK_NUM), G("Losses", 6, 2, FK_NUM), G("Trades", 8, 2, FK_NUM), G("Icon", 0xA, 2, FK_SPECIES),
+    G("Stamp species 1", 12, 2, FK_SPECIES), G("Stamp species 2", 14, 2, FK_SPECIES), G("Stamp species 3", 16, 2, FK_SPECIES), G("Stamp species 4", 18, 2, FK_SPECIES), G("Stamp species 5", 20, 2, FK_SPECIES), G("Stamp species 6", 22, 2, FK_SPECIES), G("Stamp species 7", 24, 2, FK_SPECIES),
+    G("Stamp ID 1", 26, 2, FK_NUM), G("Stamp ID 2", 28, 2, FK_NUM), G("Stamp ID 3", 30, 2, FK_NUM), G("Stamp ID 4", 32, 2, FK_NUM), G("Stamp ID 5", 34, 2, FK_NUM), G("Stamp ID 6", 36, 2, FK_NUM), G("Stamp ID 7", 38, 2, FK_NUM),
+};
+static const sfield_t mixgift_fields[] = {
+    G("Max", 4, 1, FK_NUM), G("Count", 5, 1, FK_NUM), G("Item", 6, 2, FK_ITEM),
+};
+const sfield_t *const sav3e_gift_fields[GIFTS] = {news_fields, card_fields, stats_fields, mixgift_fields};
+const int sav3e_gift_field_count[GIFTS] = {
+    sizeof news_fields / sizeof news_fields[0], sizeof card_fields / sizeof card_fields[0],
+    sizeof stats_fields / sizeof stats_fields[0], sizeof mixgift_fields / sizeof mixgift_fields[0],
+};
+
 #define H(name, off, size, shift, bits, kind) { { name, off, size, shift, bits, kind }, SB_HOF, 0 }
 const sfield_t sav3_hof_member[] = {
     H("Species", 8, 2, 0, 9, FK_SPECIES),

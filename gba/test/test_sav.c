@@ -241,6 +241,35 @@ int main(int argc, char **argv) {
             sav3_set(&s, &f, v[j]);
         }
     }
+    /* Mystery Gift: a field or two of each, the text at both ends of the card,
+     * then each structure's checksum (PKHeX checks them) */
+    {
+        const struct { int g; const char *name; uint32_t v; const char *text; } gv[] = {
+            {0, "News ID", 7, 0}, {0, "Title", 0, "NEWS FOR YOU"}, {0, "Body 10", 0, "LAST LINE"},
+            {1, "Flag ID", 1234, 0}, {1, "ID number", 0x12345678u, 0}, {1, "Background", 9, 0},
+            {1, "Max stamps", 6, 0}, {1, "Title", 0, "MYSTERY CARD"}, {1, "Subtitle", 0, "SUB"},
+            {1, "Footer 2", 0, "THE END"},
+            {2, "Wins", 11, 0}, {2, "Losses", 22, 0}, {2, "Trades", 33, 0}, {2, "Stamp ID 7", 0xBEEF, 0},
+            {3, "Max", 5, 0}, {3, "Count", 3, 0}, {3, "Item", 13, 0},
+        };
+        int found = 0;
+        for (unsigned k = 0; k < sizeof gv / sizeof gv[0]; k++)
+            for (int j = 0; j < sav3e_gift_field_count[gv[k].g]; j++) {
+                const sfield_t *t = &sav3e_gift_fields[gv[k].g][j];
+                if (strcmp(t->f.name, gv[k].name)) continue;
+                sfield_t f = sav3_at(t, sav3e_gifts[gv[k].g].off);
+                found++;
+                if (!gv[k].text) { sav3_set(&s, &f, gv[k].v); continue; }
+                uint8_t *p = sav3_block(&s, &f) + f.f.off;
+                memset(p, 0xFF, f.f.size);
+                for (int c = 0; gv[k].text[c]; c++) p[c] = g3_from_font((uint8_t)gv[k].text[c]);
+            }
+        CHECK("every Mystery Gift field named", found == (int)(sizeof gv / sizeof gv[0]));
+        for (int g = 0; g < GIFTS; g++) sav3_gift_fix(&s, &sav3e_gifts[g]);
+        int ok = 1;
+        for (int g = 0; g < GIFTS; g++) ok &= sav3_gift_ok(&s, &sav3e_gifts[g]);
+        CHECK("... and their checksums good by our own reckoning", ok);
+    }
     /* Hall of Fame entry 42 (sector 29): two members; entry 1 member 6 (sector 28) */
     static uint8_t hof[G3_HOF_SIZE];
     s.hof = hof;

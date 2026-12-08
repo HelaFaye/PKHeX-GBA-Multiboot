@@ -401,6 +401,23 @@ def main(rom, mb_path, out):
     e.shot(os.path.join(out, '5f4-painting.png'))
     key(e, B)
     key(e, B)
+    key(e, DOWN)                                 # Mystery Gift
+    key(e, A)
+    key(e, DOWN, 2)                              # Wonder Card stats
+    key(e, A)
+    key(e, RIGHT)                                # Wins + 1: its checksum set again
+    key(e, B)
+    key(e, UP, 2)                                # Wonder News
+    key(e, A)
+    key(e, DOWN, 3)                              # Title
+    key(e, A)                                    # the name editor, 40 letters
+    key(e, UP)                                   # the first letter
+    key(e, RIGHT, 25)                            # past the window
+    key(e, UP)
+    e.shot(os.path.join(out, '5f5-news-title.png'))
+    key(e, A)                                    # done
+    key(e, B)
+    key(e, B)
     key(e, B)
     key(e, DOWN)                                 # Daycare
     key(e, A)
@@ -520,6 +537,8 @@ def main(rom, mb_path, out):
               (0xF80 + 0x2BE0, 2),                                              # party mail 1, word 1
               (0xF80 + 0x159C + 20, 4), (0xF80 + 0x2E20, 1),                    # Steps; trendy word 0
               (0xF80 + 0x2734, 1), (0xF80 + 0x2F90 + 0xA, 1),                   # Desk 1; painting 1 caption
+              (0xF80 + 0x353C, 2), (0xF80 + 0x3540, 2),                         # card stats: checksum, wins
+              (0xF80 + 0x322C, 2), (0xF80 + 0x322C + 8, 1), (0xF80 + 0x322C + 8 + 25, 1),   # news: checksum, title
               (0xCDC + 4, 2),                                                   # Tower Single Lv50 streak
               (BOX0, 80), (BOX0 + 5 * 80, 80), (BOX0 + 6 * 80, 80)]             # box 1: slots 1, 6, 7
     s0, s1, s5, s6 = (data1[BOX0 + k * 80:BOX0 + (k + 1) * 80] for k in (0, 1, 5, 6))
@@ -533,6 +552,11 @@ def main(rom, mb_path, out):
     check('Trendy word KTHXBYE toggled', (data0[0xF80 + 0x2E20] ^ data1[0xF80 + 0x2E20]) == 1)
     check('Decorations: Desk 1 + 2 (%d -> %d)' % (data0[0xF80 + 0x2734], data1[0xF80 + 0x2734]),
           data1[0xF80 + 0x2734] == (data0[0xF80 + 0x2734] + 2) & 0xFF)
+    wx0, wx1 = (struct.unpack('<H', d[0xF80 + 0x3540:0xF80 + 0x3542])[0] for d in (data0, data1))
+    check('Mystery Gift: Wonder Card wins + 1 (%d -> %d)' % (wx0, wx1), wx1 == (wx0 + 1) & 0xFFFF)
+    n0, n1 = (d[0xF80 + 0x322C + 8:0xF80 + 0x322C + 48] for d in (data0, data1))
+    check('Mystery Gift: the news title\'s letters 1 and 26 changed, no other (%s)' % n1.hex(),
+          [k for k in range(40) if n0[k] != n1[k]] == [0, 25])
     check('Paintings: painting 1 caption + 1', data1[0xF80 + 0x2F9A] == (data0[0xF80 + 0x2F9A] + 1) & 0xFF)
     w0, w1 = (struct.unpack('<H', d[0xF80 + 0x2BE0:0xF80 + 0x2BE2])[0] for d in (data0, data1))
     check('Mailbox: party mail 1, word 1 + 1 (%#x -> %#x)' % (w0, w1), w1 == (w0 + 1) & 0xFFFF)
@@ -638,6 +662,10 @@ def main(rom, mb_path, out):
                   ea_['paintings'][0]['caption'] == eb_['paintings'][0]['caption'] + 1 and
                   ea_['paintings'][1:] == eb_['paintings'][1:] and
                   ea_['trainer_hill'] == eb_['trainer_hill'] and ea_['blender_rpm'] == eb_['blender_rpm'])
+            check('PKHeX: Wonder Card wins + 1, the news title as edited, both checksums good',
+                  ea_['wonder_card_extra']['ok'] and ea_['wonder_news']['ok'] and
+                  ea_['wonder_card_extra']['wins'] == eb_['wonder_card_extra']['wins'] + 1 and
+                  ea_['wonder_news']['raw'][8:48] == list(n1))
             ha, hb = a['emerald']['hof'], b['emerald']['hof']
             check('PKHeX: the Hall of Fame: team 1 member 1 as edited, the rest as it was (%s)' % ha[:1],
                   ha and ha[0]['at'][:2] == [0, 0] and ha[0]['at'][3] == (hb[0]['at'][3] + 5 if hb and hb[0]['at'][:2] == [0, 0] else 5)

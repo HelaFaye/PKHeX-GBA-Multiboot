@@ -55,6 +55,27 @@ def main(path, oracle):
     want.update({
         'frontier records (%d)' % len(e['frontier']): ((len(e['frontier']), bad[:3]), (66, [])),
     })
+    def text(raw, off, n):
+        out = ''
+        for b in raw[off:off + n]:
+            if b == 0xFF:
+                break
+            out += ' ' if b == 0 else chr(b - 0xBB + ord('A')) if 0xBB <= b <= 0xD4 else '?'
+        return out
+    wn, wc, wx, mg = e['wonder_news'], e['wonder_card'], e['wonder_card_extra'], e['mixing_gift']
+    u = lambda raw, off, n: int.from_bytes(bytes(raw[off:off + n]), 'little')
+    want.update({
+        'wonder news: PKHeX checksum, id, title, body 10': ([wn['ok'], wn['id'], wn['title'], text(wn['raw'], 8 + 400, 40)],
+                                                             [True, 7, 'NEWS FOR YOU', 'LAST LINE']),
+        'wonder card: PKHeX checksum, id, title': ([wc['ok'], wc['id'], wc['title']], [True, 1234, 'MYSTERY CARD']),
+        # PKHeX reads only 16 bits of the ID number and the subtitle at 0x20 (the Japanese place): raw bytes here
+        'wonder card: ID number, background, stamps, subtitle, footer 2 (raw)':
+            ([u(wc['raw'], 8, 4), wc['raw'][0xC] >> 2 & 15, wc['raw'][0xD], text(wc['raw'], 0x36, 40), text(wc['raw'], 0x126, 40)],
+             [0x12345678, 9, 6, 'SUB', 'THE END']),
+        'wonder card stats: PKHeX checksum, wins, losses, trades, stamp 14':
+            ([wx['ok'], wx['wins'], wx['losses'], wx['trades'], u(wx['raw'], 0xC + 26, 2)], [True, 11, 22, 33, 0xBEEF]),
+        'record-mixing gift: PKHeX checksum, max, count, item': ([mg['ok'], mg['max'], mg['count'], mg['item']], [True, 5, 3, 13]),
+    })
     rec = e['records']
     want.update({
         'game stats 0..51 (a new key on the way)': (rec[:52], [1000 + k for k in range(52)]),

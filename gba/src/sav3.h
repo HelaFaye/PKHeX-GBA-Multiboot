@@ -87,6 +87,22 @@ extern const int sav3e_painting_count;
 uint32_t sav3_painting_base(int k);
 #define DECOR_SLOTS 150
 void sav3e_decor_table(sfield_t out[DECOR_SLOTS]);
+/* Mystery Gift: Wonder News, the Wonder Card, its stats (Gen3MysteryData:
+ * a CRC), and the record-mixing gift (a byte sum), Western Emerald's layout.
+ * The checksum is the structure's first u16; sav3_gift_fix sets it, and the
+ * editor calls it only for a structure that was edited. */
+#define GIFTS 4
+enum { GIFT_CRC, GIFT_SUM };
+typedef struct {
+    const char *name;
+    uint16_t off, size;         /* in SaveBlock1 */
+    uint8_t kind;
+} sav3_gift_t;
+extern const sav3_gift_t sav3e_gifts[GIFTS];
+extern const sfield_t *const sav3e_gift_fields[GIFTS];   /* offsets from the structure's start */
+extern const int sav3e_gift_field_count[GIFTS];
+int sav3_gift_ok(g3_save_t *s, const sav3_gift_t *g);
+void sav3_gift_fix(g3_save_t *s, const sav3_gift_t *g);
 /* A Hall of Fame team member (HallFame3PKM), from its own start in s->hof:
  * g3_hof_member's offset. The species is internal, in 9 bits, under the
  * level's 7. */

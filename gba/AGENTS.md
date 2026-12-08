@@ -50,3 +50,8 @@ handoff: update it at the end of each session that advances the editor).
   - `make test` with a ROM runs it.
 - **The mGBA test's every-byte check:** a new edit must widen its list of
   edited ranges deliberately, not by loosening the check.
+- **Files from or to a computer** (`.pk3` import and export, and anything
+  else that needs the host) go through a Python file-transfer broker over the
+  link port, after the multiboot image is loaded. The broker supports both
+  GBLink and GBAGate. The editor shows such options only when it has found
+  the broker connected; never as a dead menu item.

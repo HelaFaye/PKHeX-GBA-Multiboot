@@ -208,18 +208,26 @@ static void write_save(void) {
 
 /* ---- names and raw fields --------------------------------------------------- */
 
-/* Edit len game characters (a nickname: 10; a trainer's name: 7). */
+/* Edit len game characters (a nickname: 10; a trainer's name: 7; a Mystery
+ * Gift line: 40, shown 20 at a time). */
+#define NAME_MAX 40
 static int name_editor(uint8_t *name, int len, const char *title) {
-    uint8_t work[16];
+    uint8_t work[NAME_MAX];
+    if (len > NAME_MAX) len = NAME_MAX;
     mem_copy(work, name, (size_t)len);
     int pos = 0;
     for (;;) {
         header(title);
-        char shown[17];
-        for (int k = 0; k < len; k++) shown[k] = (char)(work[k] == 0xFF ? '_' : g3_to_font(work[k]));
-        shown[len] = 0;
-        put(10, 6, PAL_TEXT, shown);
-        put(10 + pos, 7, PAL_SEL, "^");
+        const int win = len > 20 ? 20 : len, first = pos < win ? 0 : pos - win + 1, x = len > 10 ? 5 : 10;
+        char shown[21];
+        for (int k = 0; k < win; k++) shown[k] = (char)(work[first + k] == 0xFF ? '_' : g3_to_font(work[first + k]));
+        shown[win] = 0;
+        put(x, 6, PAL_TEXT, shown);
+        put(x + pos - first, 7, PAL_SEL, "^");
+        if (len > win) {
+            fmt_u(buf, (uint32_t)pos + 1, 1);
+            put(x, 9, PAL_DIM, buf);
+        }
         footer("Up/Dn:letter <>:move SEL:end");
         put(0, 17, PAL_DIM, "A: done   B: cancel");
         g_status.screen = SCR_NAME;
@@ -570,7 +578,7 @@ static void list_screen(const char *title, const sfield_t *table, int n, int scr
         const sfield_t fs = sav3_at(&table[sel], base), *f = &fs;
         if (f->f.kind == FK_TEXT) {
             if (k & KEY_A) {
-                uint8_t nm[16];
+                uint8_t nm[NAME_MAX];
                 uint8_t *at = sav3_block(&s_save, f) + f->f.off;
                 mem_copy(nm, at, f->f.size);
                 if (name_editor(nm, f->f.size, f->f.name)) { mem_copy(at, nm, f->f.size); s_dirty = 1; }
@@ -658,6 +666,28 @@ static int choose(const char *title, const char *const *items, int n, int screen
     }
 }
 
+/* Mystery Gift: each structure's checksum is set again only if it was edited. */
+static void gifts_screen(void) {
+    if (s_code[3] == 'J') {
+        header("Mystery Gift");
+        put(1, 6, PAL_WARN, "Japanese saves: not yet.");
+        footer("B: back");
+        while (!(wait_key() & (KEY_A | KEY_B))) {}
+        return;
+    }
+    static const char *items[GIFTS];
+    static uint8_t before[448];
+    for (int g = 0; g < GIFTS; g++) items[g] = sav3e_gifts[g].name;
+    int sel = 0, k;
+    while ((k = choose("Mystery Gift", items, GIFTS, SCR_MISCMENU, &sel)) >= 0) {
+        const sav3_gift_t *g = &sav3e_gifts[k];
+        uint8_t *at = g3_sb1(&s_save) + g->off;
+        mem_copy(before, at, g->size);
+        list_screen(g->name, sav3e_gift_fields[k], sav3e_gift_field_count[k], SCR_MISC, g->off);
+        if (!mem_equal(before, at, g->size)) sav3_gift_fix(&s_save, g);
+    }
+}
+
 static void paintings_screen(void) {
     static const char *const items[PAINTINGS] = {"Painting 1 (Cool)", "Painting 2 (Beauty)", "Painting 3 (Cute)",
                                                  "Painting 4 (Smart)", "Painting 5 (Tough)"};
@@ -670,16 +700,18 @@ static void paintings_screen(void) {
  * stats; Trainer Hill, the Blender and trendy words; decorations; paintings. */
 static void misc_screen(void) {
     static const char *const items[] = {"Roamer, clock, swarm", "Records (game stats)",
-                                        "Trainer Hill, Blender, words", "Decorations", "Paintings"};
+                                        "Trainer Hill, Blender, words", "Decorations", "Paintings",
+                                        "Mystery Gift"};
     static sfield_t deco[DECOR_SLOTS];
     if (!deco[0].f.name) sav3e_decor_table(deco);
     int sel = 0, k;
-    while ((k = choose("Misc", items, 5, SCR_MISCMENU, &sel)) >= 0) {
+    while ((k = choose("Misc", items, 6, SCR_MISCMENU, &sel)) >= 0) {
         if (k == 0) list_screen("Misc", sav3e_misc, sav3e_misc_count, SCR_MISC, 0);
         if (k == 1) list_screen("Records", sav3e_records, sav3e_records_count, SCR_MISC, 0);
         if (k == 2) list_screen("Trainer Hill etc.", sav3e_hill, sav3e_hill_count, SCR_MISC, 0);
         if (k == 3) list_screen("Decorations", deco, DECOR_SLOTS, SCR_MISC, 0);
         if (k == 4) paintings_screen();
+        if (k == 5) gifts_screen();
     }
 }
 

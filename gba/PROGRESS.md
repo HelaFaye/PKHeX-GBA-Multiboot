@@ -27,6 +27,7 @@ proposed upstream.
 | 34b7f4a | `test/no_assets.py`: no sprite of the ROM's may be packed into the image (sprites are read from the cartridge at run time) |
 | 3355f60 | mail (16), the swarm, gift ribbons; the Mailbox screen |
 | 3bfcb72 | the Battle Frontier: all 66 records (PKHeX's offset rules) and the 14 symbols; its screen |
+| (next commit) | Mystery Gift: Wonder News, the Wonder Card, its stats, the record-mixing gift (pret's fields; PKHeX's checksums, set again only for an edited structure); the name editor takes 40-letter lines |
 | 7dc664c | Misc becomes a list: game stats (52, keyed), Trainer Hill times, Blender RPMs, trendy words, decorations (150), paintings (5); `sav3_set_key` now re-keys the 64 game stats as the game does (before, a new key would have changed them) |
 | 3a489de | the Hall of Fame: `g3_hof_load`/`g3_hof_commit` (sectors 28, 29), its fields (`sav3_hof_member`), its screens; written after the save, only a sector that changed |
 | 7bb600d | `src/slots.c`: move, clone and delete between boxes, the party and the daycare, with PKHeX's format changes; START's slot menu |
@@ -45,14 +46,24 @@ mGBA built by gbagate's harness:
 | `make -C gba test` | test_core 89 checks, test_flash 102, test_fields 164: all pass |
 | `make -C gba test ROM=<Emerald> SYM=<pokeemerald.sym>` | test_core 119 checks: all pass (ROM tables, icons, National Dex table, experience tables) |
 | `make -C gba fields-oracle` | 83 PK3 fields read by PKHeX as set |
-| `make -C gba sav-oracle` | 42 values (with 7 slot-operation checks: stats equal PKHeX's own calculation, HP, mail, PP) and 6 pouches: trainer, dex, boxes, events, roamer, clock, daycare, Pokéblocks, swarm, gift ribbons, mail, all 66 Frontier records and 14 symbols, three Hall of Fame members (in both sectors), the 52 game stats (set, then a new key and back), Trainer Hill, Blender, trendy words, decorations and a painting read by PKHeX as set, every checksum good |
-| `make -C gba no-assets ROM=... SYM=...` | 10759 pieces of the ROM's artwork; none in the 45972-byte image (a planted icon is caught) |
-| `make -C gba mgba-oracle ROM=<Emerald> GBAGATE=<gbagate>` | all checks pass: Emerald writes a save; the editor makes every kind of edit above by key presses and writes it; the flash is checked by the test's own reader (every other byte unchanged) and by PKHeX; a fresh Emerald continues from it with the edits. The Misc steps edit Steps (through the key), a trendy word, Desk 1 and a painting's caption; the Hall of Fame step edits team 1's first member: sector 28 is rebuilt (checksum, signature), its other data and sectors 29–31 unchanged, PKHeX reads it and finds every checksum good |
+| `make -C gba sav-oracle` | 42 values (with 7 slot-operation checks: stats equal PKHeX's own calculation, HP, mail, PP) and 6 pouches: trainer, dex, boxes, events, roamer, clock, daycare, Pokéblocks, swarm, gift ribbons, mail, all 66 Frontier records and 14 symbols, three Hall of Fame members (in both sectors), the 52 game stats (set, then a new key and back), Trainer Hill, Blender, trendy words, decorations, a painting and the four Mystery Gift structures (PKHeX finds each checksum good) read by PKHeX as set, every checksum good |
+| `make -C gba no-assets ROM=... SYM=...` | 10759 pieces of the ROM's artwork; none in the 48048-byte image (a planted icon is caught) |
+| `make -C gba mgba-oracle ROM=<Emerald> GBAGATE=<gbagate>` | all checks pass: Emerald writes a save; the editor makes every kind of edit above by key presses and writes it; the flash is checked by the test's own reader (every other byte unchanged) and by PKHeX; a fresh Emerald continues from it with the edits. The Misc steps edit Steps (through the key), a trendy word, Desk 1, a painting's caption, the Wonder Card's wins and two letters of the Wonder News title (past the 20-letter window); PKHeX finds both Mystery Gift checksums good; the Hall of Fame step edits team 1's first member: sector 28 is rebuilt (checksum, signature), its other data and sectors 29–31 unchanged, PKHeX reads it and finds every checksum good |
 | CI (`.github/workflows/gba.yml`) | success on 1d5b6db, 4417791, 774b8fb, 3f6abd8, a180b19, 279d0a3 (run 47922509700), 1eba204 (run 47922663382); ffc14c9, 3a489de (the Hall of Fame); later heads: see the Actions tab |
 
 CI runs `make test`, the multiboot build, `fields-oracle` and `sav-oracle`.
 The mGBA test is not in CI: it needs a ROM, which is never committed, and
 gbagate's mGBA harness.
+
+### Found in PKHeX (not reported upstream)
+
+pret's `include/global.h` (pokeemerald master, fetched 2026-12-08:
+`struct WonderCard`, `WONDER_CARD_TEXT_LENGTH 40`) puts a Western Wonder
+Card's subtitle at 0x36 and its ID number in 32 bits. PKHeX.Core's
+`WonderCard3` reads `Subtitle` at 0x20 (the Japanese place) on every save,
+and its `Count` getter reads 16 bits while its setter writes 32. Both would
+be fixes to existing PKHeX functionality, so they may be candidates for a
+PR to kwsch/PKHeX, but only if the owner asks for one.
 
 ### Not verified
 
@@ -68,11 +79,18 @@ gbagate's mGBA harness.
 ### Next, in order
 
 1. The rest of PKHeX's Gen 3 editors, each with an oracle check:
-   - the e-Reader berry, Wonder News/Card and the record-mixing gift
-     (PKHeX's Gen 3 event editors);
+   - the e-Reader berry: PKHeX only reads its name and keeps no checksum,
+     so there is no oracle for it; pret's `GetEnigmaBerryChecksum` would be
+     the source, checked by Emerald itself in mGBA;
+   - Mystery Gift on Japanese saves (shorter structures);
    - decoration names read from the cartridge (shown as numbers now).
-2. `.pk3` import and export through the board (moving, cloning and deleting
-   are done).
+2. `.pk3` import and export (moving, cloning and deleting are done). The
+   owner's decision (2026-12-08): this needs more traffic over the link port
+   after the multiboot image is loaded, through a file-transfer broker
+   written in Python on the host side. The editor offers import and export
+   only when it finds that broker connected; otherwise they are not shown at
+   all. The broker supports both GBLink and GBAGate. Not started: the broker
+   and its link protocol come first.
 3. A legality checker: PID/IV methods, EVs, moves.
 4. Planned, not to start yet: secret bases (with controls made for the GBA),
    and planted berries.
