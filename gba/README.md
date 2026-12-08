@@ -124,9 +124,12 @@ held item on top, then PKHeX's tabs, switched with **L/R**:
   rules are a subset of PKHeX's legality check, each one tested against
   PKHeX (`make legal-oracle`): checksum, species, EXP, EVs, empty, repeated
   or unknown moves, PP and PP Ups, a second ability the species lacks, ball,
-  game, language, met level, held item, contest ribbon counts, Pokérus. The
-  checker does not know encounters, so PKHeX can still fail a Pokémon it
-  passes; the report says so.
+  game, language, met level, held item, contest ribbon counts, Pokérus.
+  A move the Pokémon (or what it evolved from) cannot learn by level, TM or
+  HM, tutor or egg, read from the cartridge's own tables, is a warning: an
+  event Pokémon may have it. In-game trades have fixed PIDs, so they get no
+  PID/IV warning. The checker does not know encounters, so PKHeX can still
+  fail a Pokémon it passes; the report says so.
 - **B** keeps the edits and goes back.
 
 Anything can be edited, as in PKHeX: eggs, Japanese Pokémon's names, items

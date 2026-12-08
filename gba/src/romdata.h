@@ -32,6 +32,10 @@ typedef struct {
     /* decorations (pret's gDecorations: 32 bytes each, the name at byte 1);
      * 0: not found (FireRed/LeafGreen have none) */
     uint32_t decor;
+    /* what a species can learn (pret: gLevelUpLearnsets, gTMHMLearnsets,
+     * sTMHMMoves, gTutorMoves, sTutorLearnsets, gEggMoves) and its
+     * evolutions (gEvolutionTable); 0: not found */
+    uint32_t lvlup, tmhm, tm_moves, tutor_moves, tutor_learn, egg_moves, evos;
 } romdata_t;
 #define RD_DECOR_MAX    120       /* DECOR_COUNT - 1 */
 
@@ -93,6 +97,13 @@ int lz77_decode(const uint8_t *src, uint32_t src_max, uint8_t *out, uint32_t cap
 uint16_t romdata_national(const romdata_t *rd, uint16_t species);
 /* The internal species of a National Dex number, or 0. */
 uint16_t romdata_species_of_national(const romdata_t *rd, uint16_t national);
+/* Whether species can know move at level: by level-up (at that level or
+ * below), TM/HM, tutor or egg move, its own or a pre-evolution's. 1 yes, 0 no,
+ * -1 unknown (a table not found). Smeargle (Sketch) can know any. Events and
+ * other games' tutors are not in the cartridge: a 0 may still be legal. */
+int romdata_learnable(const romdata_t *rd, uint16_t species, uint16_t move, int level);
+/* The species that evolves into this one, or 0. */
+uint16_t romdata_pre_evolution(const romdata_t *rd, uint16_t species);
 /* A move's base PP; 0 when the table is not found. */
 uint8_t romdata_move_pp(const romdata_t *rd, uint16_t move);
 #endif

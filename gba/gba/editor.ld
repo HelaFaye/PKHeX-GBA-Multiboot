@@ -24,6 +24,15 @@ SECTIONS {
         . = ALIGN(4);
     } > ewram
     __data_lma__ = LOADADDR(.data);
+    /* code that must run fast (romdata's ROM scans), copied to IWRAM by crt0 */
+    .iwram : {
+        . = ALIGN(4);
+        __iwram_start__ = .;
+        *(.iwram_code .iwram_code.*)
+        . = ALIGN(4);
+        __iwram_end__ = .;
+    } > iwram AT> ewram
+    __iwram_lma__ = LOADADDR(.iwram);
     .mbfoot : {
         . = ALIGN(4);
         KEEP(*(.mbfoot))
@@ -41,6 +50,7 @@ SECTIONS {
     .status 0x0203EF00 (NOLOAD) : { KEEP(*(.status)) } > ewram
     /DISCARD/ : { *(.comment) *(.note.*) *(.ARM.attributes) *(.ARM.exidx*) *(.ARM.extab*) }
 }
+ASSERT(__iwram_end__ <= __stack_top - 0x2000, "IWRAM code leaves the stack 8 KB")
 ASSERT(__data_lma__ == __data_start__, ".data must load where it runs")
 /* the mGBA test's monitor and mailbox sit at 0x0203F000 */
 ASSERT(__bss_end__ <= 0x0203EF00, "the editor reaches its status block at 0x0203EF00")

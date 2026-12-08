@@ -23,10 +23,11 @@ static const char *const texts[LEGAL_CODES] = {
     "Contest ribbons past 4",            /* RibbonsInvalid */
     "Pokerus days, no strain",           /* PokerusDaysLEQ */
     "PID/IV: no Method 1, 2, 4",         /* PIDTypeMismatch (wild) */
+    "Not learnt so (an event's?)",       /* Unobtainable */
 };
 
 const char *legal_text(int code) { return code > 0 && code < LEGAL_CODES ? texts[code] : "?"; }
-int legal_is_warning(int code) { return code == LEGAL_PIDIV; }
+int legal_is_warning(int code) { return code == LEGAL_PIDIV || code == LEGAL_UNLEARNT; }
 
 static uint32_t next(uint32_t s) { return s * 0x41C64E6Du + 0x6073u; }
 
@@ -84,6 +85,8 @@ int legal_check(const mon_t *m, const legal_env_t *env, legal_issue_t *out, int 
         if (mv > 354) { n = add(out, n, max, LEGAL_MOVE_RANGE, k + 1); continue; }
         for (int j = 0; j < k; j++)
             if (mon_move(m, j) == mv) { n = add(out, n, max, LEGAL_MOVE_DUP, k + 1); break; }
+        if (known && env->learnable && !mon_is_egg(m) && env->learnable(env->ctx, sp, mv, level) == 0)
+            n = add(out, n, max, LEGAL_UNLEARNT, k + 1);
         const uint8_t base = env->move_pp ? env->move_pp(env->ctx, mv) : 0;
         if (base && mon_pp(m, k) > base * (5 + u) / 5) n = add(out, n, max, LEGAL_PP, k + 1);
     }
@@ -100,8 +103,9 @@ int legal_check(const mon_t *m, const legal_env_t *env, legal_issue_t *out, int 
     for (int k = 0; k < 5; k++)
         if ((rib >> (3 * k) & 7) > 4) { n = add(out, n, max, LEGAL_RIBBON, 0); break; }
     if ((b[0x44] >> 4) == 0 && (b[0x44] & 15)) n = add(out, n, max, LEGAL_POKERUS, 0);
-    /* the warning last: it takes the longest */
-    if (env->pidiv && !mon_is_egg(m) && met_level != 0 && sp) {
+    /* the warning last: it takes the longest. In-game trades (met
+       location 254) have fixed PIDs, so no method applies to them. */
+    if (env->pidiv && !mon_is_egg(m) && met_level != 0 && b[0x45] != 254 && sp) {
         const uint32_t ivs = (uint32_t)(b[0x48] | b[0x49] << 8 | b[0x4A] << 16 | (uint32_t)b[0x4B] << 24);
         if (!legal_pidiv_method(mon_pid(m), ivs)) n = add(out, n, max, LEGAL_PIDIV, 0);
     }

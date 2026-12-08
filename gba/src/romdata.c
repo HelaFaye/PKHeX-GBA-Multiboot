@@ -2,10 +2,17 @@
 #include "romdata.h"
 #include "g3text.h"
 
+/* romdata_find reads the whole ROM: on the GBA it runs as ARM code in IWRAM
+   (a 32-bit bus, no wait states), copied there by crt0. */
+#if defined(__arm__)
+#define SCAN __attribute__((section(".iwram_code"), target("arm"), noinline))
+#else
+#define SCAN
+#endif
+
 /* "BULBASAUR" etc. in the game's characters, EOS-terminated */
 static const uint8_t q10[] = {0xAC, 0xAC, 0xAC, 0xAC, 0xAC, 0xAC, 0xAC, 0xAC, 0xAC, 0xAC, 0xFF};
 static const uint8_t bulbasaur[] = {0xBC, 0xCF, 0xC6, 0xBC, 0xBB, 0xCD, 0xBB, 0xCF, 0xCC, 0xFF};
-static const uint8_t dash[] = {0xAE, 0xFF};
 static const uint8_t pound[] = {0xCA, 0xC9, 0xCF, 0xC8, 0xBE, 0xFF};
 static const uint8_t q8[] = {0xAC, 0xAC, 0xAC, 0xAC, 0xAC, 0xAC, 0xAC, 0xAC, 0xFF};
 static const uint8_t master_ball[] = {0xC7, 0xBB, 0xCD, 0xCE, 0xBF, 0xCC, 0x00, 0xBC, 0xBB, 0xC6, 0xC6, 0xFF};
@@ -36,48 +43,32 @@ static uint32_t rom_off(uint32_t ptr, uint32_t size, uint32_t n) {
 }
 
 /* an LZ77 header saying this many bytes */
-static int lz_of(const uint8_t *rom, uint32_t size, uint32_t ptr, uint32_t want) {
+SCAN static int lz_of(const uint8_t *rom, uint32_t size, uint32_t ptr, uint32_t want) {
     const uint32_t o = rom_off(ptr, size, 4);
     return o && rom[o] == 0x10 && (rd32(rom + o) >> 8) == want;
 }
 
-static int national_at(const uint8_t *rom, uint32_t size, uint32_t o) {
+/* signatures of the learnset tables: data, not artwork (see test/no_assets.py) */
+static const uint8_t bulba_learn[] = {0x21, 0x02, 0x2D, 0x08, 0x49, 0x0E, 0x16, 0x14};   /* Tackle 1, Growl 4... */
+static const uint8_t bulba_tmhm[] = {0x20, 0x07, 0x35, 0x84, 0x08, 0x1E, 0xE4, 0x00};    /* Bulbasaur's TM/HM bits */
+static const uint8_t bulba_tutor[] = {0x9A, 0x40, 0xB4, 0x25};                           /* ... and tutor bits */
+static const uint8_t tm_first[] = {0x08, 0x01, 0x51, 0x01, 0x60, 0x01, 0x5B, 0x01};      /* TM01..04: 264 337 352 347 */
+static const uint8_t tutor_first[] = {5, 0, 14, 0, 25, 0, 34, 0, 38, 0, 68, 0};          /* Mega Punch, Swords Dance... */
+static const uint8_t egg_first[] = {0x21, 0x4E, 113, 0, 130, 0};                         /* 20000 + Bulbasaur, Light Screen... */
+static const uint8_t evo_bulba[] = {4, 0, 16, 0, 2, 0, 0, 0};                            /* at level 16 into Ivysaur */
+
+SCAN static int national_at(const uint8_t *rom, uint32_t size, uint32_t o) {
     if (o + 2 * 411 > size) return 0;
     for (int k = 0; k < 251; k++) if (rd16(rom + o + 2 * k) != k + 1) return 0;
     return rd16(rom + o + 2 * 251) == 387 && rd16(rom + o + 2 * 276) == 252;
 }
 
-static void find_icons(romdata_t *rd, const uint8_t *rom, uint32_t size) {
-    int need = 3;
-    for (uint32_t off = 0x200; off + 48 <= size && need; off += 4) {
-        const uint8_t *p = rom + off;
-        /* the Pokemon icon palette table: tags 0xDAC0..0xDAC5, 8 bytes apart */
-        if (!rd->mon_icon_pals && rd16(p + 4) == 0xDAC0 && rd16(p + 12) == 0xDAC1 && rd16(p + 20) == 0xDAC2 &&
-            rd16(p + 28) == 0xDAC3 && rd16(p + 36) == 0xDAC4 && rd16(p + 44) == 0xDAC5 &&
-            off >= ICON_SPECIES * 5 && rom_off(rd32(p), size, 32)) {
-            const uint32_t idx = off - ICON_SPECIES, tab = idx - ICON_SPECIES * 4;
-            int ok = 1;
-            for (int k = 0; k < ICON_SPECIES && ok; k++)
-                ok = rom[idx + k] < 6 && rom_off(rd32(rom + tab + 4 * k), size, 1024);
-            if (ok) { rd->mon_icon_pals = off; rd->mon_icon_pal_idx = idx; rd->mon_icons = tab; need--; }
-        }
-        /* internal species -> National Dex: halfwords, so either half of a word */
-        if (!rd->national && ((rd16(p) == 1 && rd16(p + 2) == 2) || (rd16(p + 2) == 1 && rd16(p + 4) == 2))) {
-            const uint32_t o = rd16(p) == 1 ? off : off + 2;
-            if (national_at(rom, size, o)) { rd->national = o; need--; }
-        }
-        /* the item icon table: 20 pairs in a row of {LZ77 288 bytes, LZ77 32} */
-        if (!rd->item_icons && lz_of(rom, size, rd32(p), 288) && lz_of(rom, size, rd32(p + 4), 32)) {
-            int ok = 1;
-            for (int k = 1; k < 20 && ok; k++)
-                ok = off + 8 * k + 8 <= size && lz_of(rom, size, rd32(p + 8 * k), 288) &&
-                     lz_of(rom, size, rd32(p + 8 * k + 4), 32);
-            if (ok) { rd->item_icons = off; need--; }
-        }
-    }
-}
-
-int romdata_find(romdata_t *rd, const uint8_t *rom, uint32_t size) {
+/* One pass over the ROM, one aligned word read per step: each table is
+   checked in full only where a distinctive word of its start matches (byte
+   compares at every offset, in three passes, took over a minute on the GBA).
+   A table found at off - n was matched by a word n bytes into it. */
+#define W(p) (*(const uint32_t *)(const void *)(p))
+SCAN int romdata_find(romdata_t *rd, const uint8_t *rom, uint32_t size) {
     rd->rom = rom;
     rd->size = size;
     rd->species_names = rd->move_names = rd->items = rd->base_stats = rd->moves = 0;
@@ -85,34 +76,87 @@ int romdata_find(romdata_t *rd, const uint8_t *rom, uint32_t size) {
     rd->mon_icons = rd->mon_icon_pal_idx = rd->mon_icon_pals = rd->item_icons = 0;
     rd->national = 0;
     rd->decor = 0;
-    int found = 0;
-    for (uint32_t off = 0x200; off + 64 <= size && (found < 5 || !rd->decor); off += 4) {
+    rd->lvlup = rd->tmhm = rd->tm_moves = rd->tutor_moves = rd->tutor_learn = rd->egg_moves = rd->evos = 0;
+    const uint32_t w_names = rd32(q10), w_decor = rd32(small_desk) << 8, w_stats = rd32(bulba_stats),
+                   w_moves = rd32(pound_move), w_learn = rd32(bulba_learn), w_tmhm = rd32(bulba_tmhm),
+                   w_tutor = rd32(bulba_tutor), w_evo = rd32(evo_bulba);
+    const uint16_t h_tm = rd16(tm_first), h_tutor = rd16(tutor_first), h_egg = rd16(egg_first);
+    uint32_t learn = 0;
+    int found = 0, need = 6 + 3 + 7;              /* the five + decorations; icons; learnsets */
+    for (uint32_t off = 0x200; off + 96 <= size && need; off += 4) {
         const uint8_t *p = rom + off;
-        /* the cheapest test first: one byte of each table's first entry */
-        if (p[0] == 0xAC) {
+        const uint32_t w = W(p);
+        if (w == w_names) {                       /* "??????????" */
             if (!rd->species_names && at(p, q10, 11) && at(p + 11, bulbasaur, sizeof bulbasaur)) {
-                rd->species_names = off; found++;
+                rd->species_names = off; found++; need--;
             } else if (!rd->items && at(p, q8, sizeof q8) && at(p + 44, master_ball, sizeof master_ball)) {
-                rd->items = off; found++;
+                rd->items = off; found++; need--;
             }
-        } else if (p[0] == 0xAE) {
-            if (!rd->move_names && at(p, dash, 2) && at(p + 13, pound, sizeof pound)) {
-                rd->move_names = off; found++;
-            }
-        } else if (p[0] == 0) {
-            /* decorations: entries 0 and 1 are both the SMALL DESK, numbered 0 and 1 */
+        } else if ((w & 0xFFFF) == 0xFFAE) {      /* "-" */
+            if (!rd->move_names && at(p + 13, pound, sizeof pound)) { rd->move_names = off; found++; need--; }
+        } else if (w == w_decor) {                /* decorations: entries 0 and 1 are both the SMALL DESK */
             if (!rd->decor && p[32] == 1 && at(p + 1, small_desk, sizeof small_desk) &&
-                at(p + 33, small_desk, sizeof small_desk)) {
-                rd->decor = off;
-            } else if (!rd->base_stats && at(p + 28, bulba_stats, sizeof bulba_stats) && zero(p, 8)) {
-                rd->base_stats = off; found++;
-            } else if (!rd->moves && zero(p, 12) && at(p + 12, pound_move, sizeof pound_move) &&
-                       at(p + 24, chop_move, sizeof chop_move)) {
-                rd->moves = off; found++;
+                at(p + 33, small_desk, sizeof small_desk)) { rd->decor = off; need--; }
+        } else if (w == w_stats) {                /* Bulbasaur, after species 0's 28 bytes */
+            if (!rd->base_stats && off >= 0x200 + 28 && at(p, bulba_stats, sizeof bulba_stats) && zero(p - 28, 8)) {
+                rd->base_stats = off - 28; found++; need--;
+            }
+        } else if (w == w_moves) {                /* Pound, after move 0's 12 bytes; then Karate Chop */
+            if (!rd->moves && off >= 0x200 + 12 && zero(p - 12, 12) && at(p, pound_move, sizeof pound_move) &&
+                at(p + 12, chop_move, sizeof chop_move)) { rd->moves = off - 12; found++; need--; }
+        }
+        /* the Pokemon icon palette table: tags 0xDAC0..0xDAC5, 8 bytes apart */
+        if ((w & 0xFFFF) == 0xDAC0 && !rd->mon_icon_pals && off >= ICON_SPECIES * 5 + 4) {
+            const uint8_t *t = p - 4;
+            if (rd16(t + 12) == 0xDAC1 && rd16(t + 20) == 0xDAC2 && rd16(t + 28) == 0xDAC3 &&
+                rd16(t + 36) == 0xDAC4 && rd16(t + 44) == 0xDAC5 && rom_off(rd32(t), size, 32)) {
+                const uint32_t idx = off - 4 - ICON_SPECIES, tab = idx - ICON_SPECIES * 4;
+                int ok = 1;
+                for (int k = 0; k < ICON_SPECIES && ok; k++)
+                    ok = rom[idx + k] < 6 && rom_off(rd32(rom + tab + 4 * k), size, 1024);
+                if (ok) { rd->mon_icon_pals = off - 4; rd->mon_icon_pal_idx = idx; rd->mon_icons = tab; need--; }
             }
         }
+        /* internal species -> National Dex: halfwords, so either half of a word */
+        if (!rd->national && (w == 0x00020001u || ((w >> 16) == 1 && rd16(p + 4) == 2))) {
+            const uint32_t o = w == 0x00020001u ? off : off + 2;
+            if (national_at(rom, size, o)) { rd->national = o; need--; }
+        }
+        /* the item icon table: 20 pairs in a row of {LZ77 288 bytes, LZ77 32} */
+        if ((w >> 24) == 0x08 && !rd->item_icons && lz_of(rom, size, w, 288) && lz_of(rom, size, W(p + 4), 32)) {
+            int ok = 1;
+            for (int k = 1; k < 20 && ok; k++)
+                ok = off + 8 * k + 8 <= size && lz_of(rom, size, rd32(p + 8 * k), 288) &&
+                     lz_of(rom, size, rd32(p + 8 * k + 4), 32);
+            if (ok) { rd->item_icons = off; need--; }
+        }
+        /* learnsets: the bit tables and the evolutions start with species 0's empty entry */
+        if (w == w_learn && !learn && at(p, bulba_learn, sizeof bulba_learn)) learn = off;
+        if (w == w_tmhm && !rd->tmhm && off >= 0x200 + 8 && at(p, bulba_tmhm, 8) && zero(p - 8, 8) &&
+            at(p + 8, bulba_tmhm, 8)) { rd->tmhm = off - 8; need--; }
+        if (w == w_tutor && !rd->tutor_learn && off >= 0x200 + 4 && zero(p - 4, 4) && at(p + 4, bulba_tutor, 4)) {
+            rd->tutor_learn = off - 4; need--;
+        }
+        if (w == w_evo && !rd->evos && off >= 0x200 + 40 && at(p, evo_bulba, 8) && zero(p - 40, 40) &&
+            zero(p + 8, 32) && rd16(p + 40) == 4 && rd16(p + 42) == 32 && rd16(p + 44) == 3) {
+            rd->evos = off - 40; need--;
+        }
+        if (learn && !rd->lvlup && w == 0x08000000u + learn && W(p + 4) == 0x08000000u + learn &&
+            rom_off(W(p + 8), size, 2)) { rd->lvlup = off; need--; }
+        for (int half = 0; half < 2; half++) {    /* the move lists are u16 arrays */
+            const uint16_t h = (uint16_t)(w >> (16 * half));
+            const uint8_t *q = p + 2 * half;
+            if (h == h_tm && !rd->tm_moves && at(q, tm_first, sizeof tm_first)) { rd->tm_moves = off + 2 * half; need--; }
+            if (h == h_tutor && !rd->tutor_moves && at(q, tutor_first, sizeof tutor_first)) {
+                rd->tutor_moves = off + 2 * half; need--;
+            }
+            if (h == h_egg && !rd->egg_moves && at(q, egg_first, sizeof egg_first)) { rd->egg_moves = off + 2 * half; need--; }
+        }
     }
-    find_icons(rd, rom, size);
+    if (!rd->lvlup && learn)                      /* a second pass, for a table before its first learnset */
+        for (uint32_t off = 0x200; off + 12 <= size; off += 4)
+            if (W(rom + off) == 0x08000000u + learn && W(rom + off + 4) == 0x08000000u + learn &&
+                rom_off(W(rom + off + 8), size, 2)) { rd->lvlup = off; break; }
     if (rd->items) {
         for (uint32_t k = 1; k < 1000 && rd->items + k * 44 + 16 <= size; k++) {
             const uint8_t *e = rom + rd->items + k * 44 + 14;
@@ -143,6 +187,53 @@ void romdata_move_name(const romdata_t *rd, uint16_t move, char *out) {
     if (move == 0) { out[0] = '-'; out[1] = 0; return; }
     if (!rd->move_names || move > RD_MOVES_MAX) { number(out, move); return; }
     g3_decode(rd->rom + rd->move_names + move * 13, 12, out);
+}
+
+uint16_t romdata_pre_evolution(const romdata_t *rd, uint16_t species) {
+    if (!rd->evos) return 0;
+    for (uint32_t s = 1; s <= RD_SPECIES_MAX; s++)
+        for (int k = 0; k < 5; k++) {
+            const uint8_t *e = rd->rom + rd->evos + s * 40 + k * 8;
+            if (rd16(e) && rd16(e + 4) == species) return (uint16_t)s;
+        }
+    return 0;
+}
+
+#define SPECIES_SMEARGLE 235
+static int learns_as(const romdata_t *rd, uint16_t sp, uint16_t move, int level) {
+    /* level-up: u16 move | level << 9, to 0xFFFF */
+    const uint32_t list = rom_off(rd32(rd->rom + rd->lvlup + 4 * sp), rd->size, 2);
+    for (int k = 0; list && k < 64 && list + 2 * k + 2 <= rd->size; k++) {
+        const uint16_t e = rd16(rd->rom + list + 2 * k);
+        if (e == 0xFFFF) break;
+        if ((e & 0x1FF) == move && (e >> 9) <= level) return 1;
+    }
+    /* TMs and HMs: bit k of the species' u64 for sTMHMMoves[k]; tutors: bit k of a u32 */
+    for (int k = 0; k < 58; k++)
+        if (rd16(rd->rom + rd->tm_moves + 2 * k) == move && (rd->rom[rd->tmhm + 8 * sp + k / 8] >> (k % 8) & 1)) return 1;
+    for (int k = 0; k < 30; k++)
+        if (rd16(rd->rom + rd->tutor_moves + 2 * k) == move && (rd->rom[rd->tutor_learn + 4 * sp + k / 8] >> (k % 8) & 1))
+            return 1;
+    /* egg moves: 20000 + species, then its moves, to 0xFFFF */
+    int mine = 0;
+    for (uint32_t o = rd->egg_moves; o + 2 <= rd->size && o < rd->egg_moves + 0x2000; o += 2) {
+        const uint16_t v = rd16(rd->rom + o);
+        if (v == 0xFFFF) break;
+        if (v > 20000) mine = v - 20000 == sp;
+        else if (mine && v == move) return 1;
+    }
+    return 0;
+}
+
+int romdata_learnable(const romdata_t *rd, uint16_t species, uint16_t move, int level) {
+    if (!rd->lvlup || !rd->tmhm || !rd->tm_moves || !rd->tutor_moves || !rd->tutor_learn || !rd->egg_moves || !rd->evos ||
+        species == 0 || species > RD_SPECIES_MAX)
+        return -1;
+    if (species == SPECIES_SMEARGLE) return 1;
+    uint16_t sp = species;
+    for (int depth = 0; sp && depth < 3; depth++, sp = romdata_pre_evolution(rd, sp))
+        if (learns_as(rd, sp, move, level)) return 1;
+    return 0;
 }
 
 void romdata_decor_name(const romdata_t *rd, uint16_t decor, char *out) {

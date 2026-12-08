@@ -229,12 +229,14 @@ def main(rom, mb_path, out):
     e.write(0x02000000, open(mb_path, 'rb').read())
     e.w32(STATUS, 0)
     e.w32(MBOX, 1)
-    for _ in range(600):
+    frames = 0
+    while frames < 6000:
         e.run(10)
+        frames += 10
         if status(e)['magic'] == 0x42474B50:
             break
     st = status(e)
-    check('the editor loaded the save (flash %04X, %d ROM tables)' % (st['chip'], st['tables']),
+    check('the editor loaded the save in %d frames (flash %04X, %d ROM tables)' % (frames, st['chip'], st['tables']),
           st['magic'] == 0x42474B50 and st['tables'] == 5 and st['chip'] == 0x1362)
     e.run(5)
     e.shot(os.path.join(out, '1-main.png'))

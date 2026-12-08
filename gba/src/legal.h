@@ -14,6 +14,8 @@ typedef struct {
     int (*stats)(void *ctx, uint16_t species, species_stats_t *out);   /* 0: unknown */
     uint8_t (*move_pp)(void *ctx, uint16_t move);                       /* base PP; 0: unknown */
     int (*holdable)(void *ctx, uint16_t item);                          /* the game lets it be held */
+    /* 1: species can know move at level (level-up, TM/HM, tutor, egg move); 0: no; -1: unknown */
+    int (*learnable)(void *ctx, uint16_t species, uint16_t move, int level);
     void *ctx;
     int pidiv;          /* also search for the PID/IV seed (65536 tries: a fraction of a second on the GBA) */
 } legal_env_t;
@@ -38,6 +40,7 @@ enum {
     LEGAL_RIBBON,         /* a contest ribbon count past 4 */
     LEGAL_POKERUS,        /* days of Pokerus with no strain */
     LEGAL_PIDIV,          /* warning: PID and IVs from no Method 1, 2 or 4 seed */
+    LEGAL_UNLEARNT,       /* warning: a move it learns no way the cartridge knows (an event's?) */
     LEGAL_CODES
 };
 

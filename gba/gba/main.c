@@ -416,8 +416,10 @@ static void draw_editor(mon_t *m, int party, int tab, int row, int top) {
 static int env_stats_l(void *c, uint16_t sp, species_stats_t *o) { (void)c; return romdata_species_stats(&s_rd, sp, o); }
 static uint8_t env_pp_l(void *c, uint16_t mv) { (void)c; return romdata_move_pp(&s_rd, mv); }
 static int env_hold_l(void *c, uint16_t it) { (void)c; return romdata_item_holdable(&s_rd, it); }
+static int env_learn_l(void *c, uint16_t sp, uint16_t mv, int lv) { (void)c; return romdata_learnable(&s_rd, sp, mv, lv); }
 static legal_env_t legal_env(int pidiv) {
-    legal_env_t e = {s_rd.base_stats ? env_stats_l : 0, s_rd.moves ? env_pp_l : 0, s_rd.items ? env_hold_l : 0, 0, pidiv};
+    legal_env_t e = {s_rd.base_stats ? env_stats_l : 0, s_rd.moves ? env_pp_l : 0, s_rd.items ? env_hold_l : 0,
+                     env_learn_l, 0, pidiv};
     return e;
 }
 

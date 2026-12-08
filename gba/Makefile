@@ -7,7 +7,7 @@
 CORE := src/g3save.c src/mon.c src/g3text.c src/growth.c src/romdata.c src/edit.c src/fields.c src/sav3.c src/slots.c src/mem.c src/legal.c
 HOSTCC ?= cc
 
-.PHONY: all test font clean mgba oracle mgba-oracle fields-oracle sav-oracle legal-oracle no-assets
+.PHONY: all test font clean mgba oracle mgba-oracle fields-oracle sav-oracle legal-oracle legal-judge no-assets
 all: build/editor.mb
 
 CROSS ?= arm-none-eabi-
@@ -21,7 +21,7 @@ build/editor.elf: gba/crt0.s gba/editor.ld $(GBA_SRC) src/*.h gba/*.h | build
 
 # The image: everything up to the footer (.bss and the status block are not sent)
 build/editor.mb: build/editor.elf
-	$(CROSS)objcopy -O binary -j .text -j .data -j .mbfoot $< $@
+	$(CROSS)objcopy -O binary -j .text -j .data -j .iwram -j .mbfoot $< $@
 	@size=$$(stat -c %s $@); echo "editor.mb: $$size bytes"; \
 	    test $$size -le 262144 || { echo "too big for multiboot"; exit 1; }
 
@@ -46,15 +46,23 @@ test: build/test_core build/test_flash build/test_fields build/test_legal $(if $
 	mkdir -p build/legal
 	./build/test_legal build/legal
 
-TEST_LEGAL_SRC := test/test_legal.c src/legal.c src/mon.c src/growth.c src/mem.c
+TEST_LEGAL_SRC := test/test_legal.c src/legal.c src/mon.c src/growth.c src/mem.c src/romdata.c src/g3text.c
 build/test_legal: $(TEST_LEGAL_SRC) src/*.h | build
 	$(HOSTCC) -std=gnu11 -O1 -g -Wall -Wextra -fsanitize=address,undefined -o $@ $(TEST_LEGAL_SRC)
 
 # The legality checker's verdicts, each compared with PKHeX's LegalityAnalysis
 legal-oracle: build/test_legal build/oracle/Oracle.dll
 	rm -rf build/legal && mkdir -p build/legal
-	./build/test_legal build/legal
+	./build/test_legal build/legal $(if $(ROM),"$(ROM)")
 	python3 -I test/test_legal.py build/legal dotnet build/oracle/Oracle.dll
+
+# PKHeX makes up to two legal Emerald Pokemon per species; ours must report no
+# error on any of them. Needs the ROM (its learnsets), so not run in CI.
+legal-judge: build/test_legal build/oracle/Oracle.dll
+	test -n "$(ROM)"
+	rm -rf build/judge && mkdir -p build/judge
+	dotnet build/oracle/Oracle.dll gen-legal build/judge
+	./build/test_legal judge build/judge "$(ROM)"
 
 TEST_SAV_SRC := test/test_sav.c src/sav3.c src/fields.c src/g3save.c src/g3text.c src/mon.c src/slots.c \
                 src/edit.c src/growth.c src/mem.c

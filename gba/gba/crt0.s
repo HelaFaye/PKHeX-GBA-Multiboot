@@ -7,7 +7,8 @@
 @    the sender (gbagate's board) fills it from a ROM you own;
 @  - start is at 0xE8, not 0xE4: mGBA reads a branch of 28 bytes at 0xC0 as
 @    "not multiboot" (GBAIsMB);
-@  - .data is linked where it runs, so it needs no copying; .bss is zeroed.
+@  - .data is linked where it runs, so it needs no copying; .bss is zeroed;
+@  - .iwram (fast code) is copied from the image into IWRAM.
     .section .gba_crt0, "ax"
     .arm
     .align 2
@@ -32,6 +33,14 @@ _start:
     mov     r0, #0x04000000
     str     r0, [r0, #0x208]        @ IME off: the editor polls, it takes no interrupts
     ldr     sp, =__stack_top
+    ldr     r0, =__iwram_lma__
+    ldr     r1, =__iwram_start__
+    ldr     r2, =__iwram_end__
+.Liwram:
+    cmp     r1, r2
+    ldrlo   r3, [r0], #4
+    strlo   r3, [r1], #4
+    blo     .Liwram
     ldr     r0, =__bss_start__
     ldr     r1, =__bss_end__
     mov     r2, #0

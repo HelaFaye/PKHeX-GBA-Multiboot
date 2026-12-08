@@ -3,8 +3,8 @@
 using System.Text.Json;
 using PKHeX.Core;
 
-if (args.Length < 2 || (args[0] != "legal" && args.Length > 3) || (args[0] != "dump" && args[0] != "pk3" && args[0] != "blank-e" && args[0] != "legal")) {
-    Console.Error.WriteLine("oracle dump <file.sav> [E] | oracle pk3 <file.pk3> | oracle blank-e <out.sav> | oracle legal <file.pk3>...");
+if (args.Length < 2 || (args[0] != "legal" && args.Length > 3) || (args[0] != "dump" && args[0] != "pk3" && args[0] != "blank-e" && args[0] != "legal" && args[0] != "gen-legal")) {
+    Console.Error.WriteLine("oracle dump <file.sav> [E] | oracle pk3 <file.pk3> | oracle blank-e <out.sav> | oracle legal <file.pk3>... | oracle gen-legal <dir>");
     return 2;
 }
 if (args[0] == "blank-e") {
@@ -27,6 +27,26 @@ if (args[0] == "blank-e") {
     blank.SID16 = 54321;
     blank.Money = 3000;
     File.WriteAllBytes(args[1], blank.Write().ToArray());
+    return 0;
+}
+if (args[0] == "gen-legal") {
+    // for each species, up to two Pokemon PKHeX's encounter generator makes for
+    // Emerald and its own legality check passes, encrypted as a box holds them
+    var tr = new SimpleTrainerInfo(GameVersion.E) { OT = "ASH", TID16 = 12345, SID16 = 54321 };
+    int written = 0;
+    for (ushort sp = 1; sp <= 386; sp++) {
+        var template = new PK3 { Species = sp };
+        int k = 0;
+        foreach (var enc in EncounterMovesetGenerator.GenerateEncounters(template, tr, ReadOnlyMemory<ushort>.Empty, GameVersion.E)) {
+            if (k >= 2) break;
+            if (enc.ConvertToPKM(tr) is not PK3 pk) continue;
+            if (!new LegalityAnalysis(pk).Valid) continue;
+            var enc80 = new byte[80]; pk.WriteEncryptedDataStored(enc80);
+            File.WriteAllBytes(Path.Combine(args[1], $"gen_{sp:000}_{k}.pk3"), enc80);
+            k++; written++;
+        }
+    }
+    Console.WriteLine(written);
     return 0;
 }
 if (args[0] == "legal") {

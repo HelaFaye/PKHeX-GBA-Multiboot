@@ -2,7 +2,11 @@
  * one (a wild Zigzagoon met on Route 101, Method 1 from a seed), and on copies
  * of it broken one way each.
  *
- *   test_legal <dir>   writes <dir>/<case>.pk3 and <dir>/cases.txt ("case codes")
+ *   test_legal <dir> [rom]   writes <dir>/<case>.pk3 and <dir>/cases.txt ("case codes");
+ *                            with a ROM, its own tables in place of the fakes
+ *   test_legal judge <dir> <rom> checks every .pk3 in dir (each one PKHeX made
+ *                            and found legal: oracle gen-legal): no error may
+ *                            be reported; warnings are counted
  *
  * test/test_legal.py then has PKHeX judge the same files: the base must be
  * legal to both, and each copy failed by PKHeX for what this checker says.
@@ -11,6 +15,8 @@
 #include <string.h>
 #include "../src/legal.h"
 #include "../src/mon.h"
+#include "../src/romdata.h"
+#include <dirent.h>
 
 static int checks, fails;
 #define CHECK(what, cond) do { checks++; if (!(cond)) { fails++; printf("  FAIL  %s\n", what); } } while (0)
@@ -23,9 +29,15 @@ static int fake_stats(void *c, uint16_t sp, species_stats_t *o) {
     *o = z;
     return 1;
 }
-static uint8_t fake_pp(void *c, uint16_t mv) { (void)c; return mv == 33 ? 35 : mv == 45 ? 40 : 5; }
+static uint8_t fake_pp(void *c, uint16_t mv) { (void)c; return mv == 33 ? 35 : mv == 45 ? 40 : mv == 29 ? 15 : 5; }
 static int fake_holdable(void *c, uint16_t item) { (void)c; return item == 0 || item == 13; }
-static const legal_env_t env = {fake_stats, fake_pp, fake_holdable, NULL, 1};
+/* Zigzagoon's own: Tackle and Growl at 1, Headbutt at 9 (pret's sZigzagoonLevelUpLearnset) */
+static int fake_learnable(void *c, uint16_t sp, uint16_t mv, int level) {
+    (void)c;
+    if (sp != 288) return -1;
+    return mv == 33 || mv == 45 || (mv == 29 && level >= 9);
+}
+static legal_env_t env = {fake_stats, fake_pp, fake_holdable, fake_learnable, NULL, 1};
 
 static uint32_t lcg(uint32_t s) { return s * 0x41C64E6Du + 0x6073u; }
 
@@ -86,6 +98,8 @@ static void species_unused(mon_t *m) { put16(m->b + 0x20, 260); }
 static void ppups_empty(mon_t *m) { m->b[0x28] = 3 << 4; }
 static void pp_over(mon_t *m) { m->b[0x34] = 36; }
 static void pidiv(mon_t *m) { m->b[0x48] ^= 1; }
+static void unlearnt(mon_t *m) { put16(m->b + 0x2E, 56); m->b[0x35] = 5; }          /* Hydro Pump */
+static void too_soon(mon_t *m) { put16(m->b + 0x2E, 29); m->b[0x35] = 15; }         /* Headbutt, at level 3 */
 static void checksum(mon_t *m) { (void)m; }        /* broken after it is stored */
 
 static const kase_t cases[] = {
@@ -99,11 +113,76 @@ static const kase_t cases[] = {
     {"ribbon5", LEGAL_RIBBON, ribbon5}, {"pokerus", LEGAL_POKERUS, pokerus},
     {"lang0", LEGAL_LANGUAGE, lang0}, {"lang6", LEGAL_LANGUAGE, lang6},
     {"species_unused", LEGAL_SPECIES, species_unused}, {"ppups_empty", LEGAL_PP_UPS_EMPTY, ppups_empty},
-    {"pp_over", LEGAL_PP, pp_over}, {"pidiv", LEGAL_PIDIV, pidiv}, {"checksum", LEGAL_CHECKSUM, checksum},
+    {"pp_over", LEGAL_PP, pp_over}, {"unlearnt", LEGAL_UNLEARNT, unlearnt}, {"too_soon", LEGAL_UNLEARNT, too_soon}, {"pidiv", LEGAL_PIDIV, pidiv}, {"checksum", LEGAL_CHECKSUM, checksum},
 };
 
+static romdata_t rd;
+static int r_stats(void *c, uint16_t sp, species_stats_t *o) { (void)c; return romdata_species_stats(&rd, sp, o); }
+static uint8_t r_pp(void *c, uint16_t mv) { (void)c; return romdata_move_pp(&rd, mv); }
+static int r_hold(void *c, uint16_t it) { (void)c; return romdata_item_holdable(&rd, it); }
+static int r_learn(void *c, uint16_t sp, uint16_t mv, int lv) { (void)c; return romdata_learnable(&rd, sp, mv, lv); }
+
+static int load_rom(const char *path) {
+    FILE *f = fopen(path, "rb");
+    if (!f) { perror(path); return 0; }
+    static uint8_t rom[32 << 20];
+    const uint32_t size = (uint32_t)fread(rom, 1, sizeof rom, f);
+    fclose(f);
+    romdata_find(&rd, rom, size);
+    return 1;
+}
+
+/* Every record in dir, which PKHeX found legal: no error may be reported. */
+static int judge(const char *dir, const char *rom_path) {
+    if (!load_rom(rom_path)) return 1;
+    env = (legal_env_t){r_stats, r_pp, r_hold, r_learn, NULL, 1};
+    DIR *d = opendir(dir);
+    if (!d) { perror(dir); return 1; }
+    int n = 0, bad = 0, warned[LEGAL_CODES] = {0};
+    struct dirent *e;
+    char path[1024];
+    while ((e = readdir(d))) {
+        const size_t len = strlen(e->d_name);
+        if (len < 4 || strcmp(e->d_name + len - 4, ".pk3")) continue;
+        snprintf(path, sizeof path, "%s/%s", dir, e->d_name);
+        FILE *f = fopen(path, "rb");
+        uint8_t raw[100];
+        if (!f || fread(raw, 1, 80, f) != 80) { if (f) fclose(f); continue; }
+        fclose(f);
+        mon_t m;
+        mon_load(&m, raw, 0);
+        legal_issue_t is[16];
+        const int k = legal_check(&m, &env, is, 16);
+        int errors = 0;
+        for (int j = 0; j < k && j < 16; j++) {
+            if (legal_is_warning(is[j].code)) {
+                warned[is[j].code]++;
+                printf("  warn  %s: %s\n", e->d_name, legal_text(is[j].code));
+                continue;
+            }
+            errors++;
+            printf("  FAIL  %s: %s (%d)\n", e->d_name, legal_text(is[j].code), is[j].arg);
+        }
+        n++;
+        bad += errors != 0;
+    }
+    closedir(d);
+    printf("test_legal judge: %d records PKHeX found legal, %d with an error reported", n, bad);
+    for (int c = 1; c < LEGAL_CODES; c++)
+        if (warned[c]) printf("; %d warned: %s", warned[c], legal_text(c));
+    printf("\n");
+    return bad != 0 || n == 0;
+}
+
 int main(int argc, char **argv) {
-    if (argc != 2) { fprintf(stderr, "usage: test_legal <dir>\n"); return 2; }
+    if (argc == 4 && !strcmp(argv[1], "judge")) return judge(argv[2], argv[3]);
+    if (argc != 2 && argc != 3) { fprintf(stderr, "usage: test_legal <dir> [rom] | test_legal judge <dir> <rom>\n"); return 2; }
+    if (argc == 3) {
+        if (!load_rom(argv[2])) return 1;
+        CHECK("the ROM's learnsets found", romdata_learnable(&rd, 288, 33, 1) == 1);
+        env = (legal_env_t){r_stats, r_pp, r_hold, r_learn, NULL, 1};
+        printf("test_legal: the ROM's own tables\n");
+    }
     char path[512], msg[160];
     snprintf(path, sizeof path, "%s/cases.txt", argv[1]);
     FILE *list = fopen(path, "w");
@@ -140,6 +219,21 @@ int main(int argc, char **argv) {
         fclose(f);
     }
     fclose(list);
+    {   /* an in-game trade (met location 254) has a fixed PID: no PID/IV
+           warning. Not a case above: PKHeX finds no such trade for it. */
+        mon_t m, back;
+        base(&m);
+        pidiv(&m);
+        m.b[0x45] = 254;
+        uint8_t raw[80];
+        mon_store(&m, raw);
+        mon_load(&back, raw, 0);
+        legal_issue_t is[16];
+        const int n = legal_check(&back, &env, is, 16);
+        int warned = 0;
+        for (int j = 0; j < n && j < 16; j++) warned |= is[j].code == LEGAL_PIDIV;
+        CHECK("trade: no PID/IV warning", !warned);
+    }
     /* the three methods from one seed: PID from calls 1, 2; IVs from 3, 4
      * (Method 1), 4, 5 (Method 2: a call skipped) or 3, 5 (Method 4) */
     uint32_t r[6], s = 0xDEADBEEF;

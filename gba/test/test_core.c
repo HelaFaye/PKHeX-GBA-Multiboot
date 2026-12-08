@@ -433,6 +433,28 @@ static void test_rom(const char *rom_path, const char *sym_path) {
     CHECK("move names at gMoveNames", rd.move_names == sym(sym_path, "gMoveNames") - 0x08000000);
     CHECK("items at gItems", rd.items == sym(sym_path, "gItems") - 0x08000000);
     CHECK("base stats at gSpeciesInfo", rd.base_stats == sym(sym_path, "gSpeciesInfo") - 0x08000000);
+    {
+        const uint32_t tm = sym(sym_path, "sTMHMMoves") - 0x08000000;
+        CHECK("learnsets at gLevelUpLearnsets, gTMHMLearnsets, gTutorMoves, sTutorLearnsets, gEggMoves, gEvolutionTable",
+              rd.lvlup == sym(sym_path, "gLevelUpLearnsets") - 0x08000000 &&
+              rd.tmhm == sym(sym_path, "gTMHMLearnsets") - 0x08000000 &&
+              rd.tutor_moves == sym(sym_path, "gTutorMoves") - 0x08000000 &&
+              rd.tutor_learn == sym(sym_path, "sTutorLearnsets") - 0x08000000 &&
+              rd.egg_moves == sym(sym_path, "gEggMoves") - 0x08000000 &&
+              rd.evos == sym(sym_path, "gEvolutionTable") - 0x08000000);
+        CHECK("the TM/HM moves: sTMHMMoves or a copy of it", rd.tm_moves && !memcmp(rom + rd.tm_moves, rom + tm, 116));
+        /* Zigzagoon (288): Tackle at 1, Headbutt at 9 (pret's sZigzagoonLevelUpLearnset), Surf by HM03 */
+        CHECK("Zigzagoon: Tackle at 1; Headbutt not at 3, at 9",
+              romdata_learnable(&rd, 288, 33, 1) == 1 && romdata_learnable(&rd, 288, 29, 3) == 0 &&
+              romdata_learnable(&rd, 288, 29, 9) == 1);
+        CHECK("Zigzagoon: Surf (HM03), not Hydro Pump",
+              romdata_learnable(&rd, 288, 57, 5) == 1 && romdata_learnable(&rd, 288, 56, 100) == 0);
+        CHECK("Linoone (289) evolves from Zigzagoon", romdata_pre_evolution(&rd, 289) == 288);
+        CHECK("Bulbasaur: a tutor move (Body Slam), an egg move (Light Screen)",
+              romdata_learnable(&rd, 1, 34, 5) == 1 && romdata_learnable(&rd, 1, 113, 5) == 1);
+        CHECK("Venusaur (3): Bulbasaur's egg move, two steps back", romdata_learnable(&rd, 3, 113, 50) == 1);
+        CHECK("Smeargle (235): any move", romdata_learnable(&rd, 235, 56, 10) == 1);
+    }
     CHECK("decorations at gDecorations", rd.decor && rd.decor == sym(sym_path, "gDecorations") - 0x08000000);
     {
         char d[18], last[18];

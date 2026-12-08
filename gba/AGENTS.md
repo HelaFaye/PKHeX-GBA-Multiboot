@@ -7,7 +7,7 @@ editor, C for a multiboot image, separate from the C# PKHeX application.
 `README.md` (what it does, its layout) and `PROGRESS.md` (progress and
 handoff: update it at the end of each session that advances the editor).
 
-## Build and test (verified 2026-12-07)
+## Build and test (verified 2026-12-08)
 - `make -C gba test`: host tests of the portable core, with ASan and UBSan:
   - `test_core`: saves, records, edits, growth, ROM tables;
   - `test_flash`: the flash driver on a model of both 128 KB chip families,
@@ -26,6 +26,9 @@ handoff: update it at the end of each session that advances the editor).
   - A rule is added only with a case that PKHeX also fails.
   - In the oracle, a record's checksum is `PK3.ChecksumValid`: PKHeX's
     `PK3.Valid` is always true.
+- `make -C gba legal-judge ROM=<emerald.gba>`: PKHeX generates up to two
+  legal Emerald Pokémon per species; the checker must report no error on
+  any. It needs the ROM (learnsets), so it does not run in CI.
 - `make -C gba mgba-oracle ROM=<emerald.gba> GBAGATE=<gbagate checkout>`:
   - the exact multiboot image runs in mGBA on a save Emerald writes itself;
   - the edits are made by key presses;
@@ -36,6 +39,11 @@ handoff: update it at the end of each session that advances the editor).
   `build/ref/pokeemerald.sym`), so it does not run in CI.
 
 ## Rules for this subtree
+- **Load time:** `romdata_find` reads the whole ROM. It runs as ARM code in
+  IWRAM (`SCAN` in `src/romdata.c`, `.iwram` in `gba/editor.ld`, copied by
+  `gba/crt0.s`) and reads one aligned word per step. A new table joins that
+  one pass, matched on a distinctive word; the mGBA test reports the load
+  time in frames, so check it there.
 - **The game's data:** offsets and layouts come from PKHeX.Core's source in
   this repository, or from pret's decompilations, and the file says which.
   Each new editor gets an oracle check (PKHeX reads back what it wrote), and a
