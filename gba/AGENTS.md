@@ -12,7 +12,10 @@ handoff: update it at the end of each session that advances the editor).
   - `test_core`: saves, records, edits, growth, ROM tables;
   - `test_flash`: the flash driver on a model of both 128 KB chip families,
     with faults;
-  - `test_fields`: the field engine.
+  - `test_fields`: the field engine;
+  - `test_xfer` and `test/test_broker.py`: the file-transfer link (`src/xfer.c`)
+    and the Python broker (`tools/pk3broker.py`) through models of GB-Link
+    2.2.7's and 3.0's relay (`BROKER.md`).
 - `make -C gba test ROM=<emerald.gba> SYM=<pokeemerald.sym>`: also checks the
   ROM tables, icons and National Dex table against pret's symbols.
 - `make -C gba`: `build/editor.mb`, the multiboot image (arm-none-eabi-gcc;
@@ -37,6 +40,12 @@ handoff: update it at the end of each session that advances the editor).
 
   It needs gbagate's mGBA harness built (`test/mgba`, `build/libmgba_shim.so`,
   `build/ref/pokeemerald.sym`), so it does not run in CI.
+
+- `make -C gba broker-e2e ROM=<emerald.gba> GBAGATE=<gbagate checkout> [GBLINK_SIM=<gblink_sim>]`:
+  Export and Import by key presses in mGBA, over gbagate's simulated cable
+  to its GB-Link simulator (2.2.7 or 3.0, as built), the broker driving it.
+  Not in CI (the ROM). Build a 3.0 simulator from a clone, not in another
+  session's checkout.
 
 ## Rules for this subtree
 - **Load time:** `romdata_find` reads the whole ROM. It runs as ARM code in

@@ -1,7 +1,12 @@
 # The file-transfer broker: design
 
-Status: **design, not built.** Written 2026-12-08 from the sources named
-below; nothing here has run yet. `PROGRESS.md` says how far it has got.
+Status: **built and tested in emulation (2026-12-08)**, not yet on hardware.
+Written first as a design from the sources named below; the protocol section
+now says what was built.
+
+- the editor: `src/xfer.c` (the link layer and the protocol, portable),
+  `gba/link.c` (the link port), `gba/main.c` (Export, Import);
+- the broker: `tools/pk3broker.py FOLDER --serial PORT | --ws URL | --usb`.
 
 ## What it is for
 
@@ -81,42 +86,85 @@ The broker reads the firmware version first (GetVersion) and picks the
 column. The **editor is always the parent**: it clocks the link, so its own
 timer sets the pace, and ConnectLink (for a parent adapter) is not needed.
 
-## The editor's protocol on top
+## The editor's protocol on top (as built)
 
-Each command is 8 halfwords:
+Each command is 8 halfwords, little-endian:
 
-| word | |
+| bytes | |
 |---|---|
-| 0 | `0x504B` (`'PK'`): ours. Never 0, `0xCAFE` or `0x5FFF`, which the relay treats specially |
-| 1 | type << 8, sequence (8 bits) |
-| 2..7 | 12 bytes of payload |
+| 0-1 | `0x504B` (`'PK'`): ours. Never 0, `0xCAFE` or `0x5FFF`, which the relay treats specially |
+| 2-3 | sequence (8 bits), type (8 bits; a reply has 0x80 set) |
+| 4 | arg (a request's argument; a reply's status) |
+| 5 | len: payload bytes used (at most 9) |
+| 6-14 | payload |
+| 15 | CRC-8 (polynomial 0x07) of bytes 0-14: a flipped bit anywhere is refused |
 
-- **Presence:** the editor sends HELLO each round while it looks for the
-  broker (on its link menu, not all the time); the broker answers HELLO
-  with its version. Only then are Import and Export shown.
-- **Reliability:** the link round is checksummed; the relay and the network
-  are not lossless (a full queue drops). So stop-and-wait: each DATA
-  carries a sequence number and is acknowledged; unacknowledged, it is sent
-  again. An END carries the length and a CRC-32 of the whole file; the
-  receiver checks both before it uses the file.
-- **Export:** the editor sends a `.pk3` (80 bytes, PKHeX's box format) with
-  a name; the broker writes it to its folder and acknowledges.
-- **Import:** the editor asks for the folder's list; the broker sends names
-  a page at a time; the editor asks for one; the broker sends it. The
-  editor checks it as it checks any record (checksum, species) before it
-  places it, and like every edit it stays in RAM until Write to cartridge.
+| type | request | reply |
+|---|---|---|
+| 1 HELLO | the editor's version | the broker's version, how many files (the list is taken now) |
+| 2 NAME | file index; arg: part | 9 letters of its name |
+| 3 OPEN | file index | size, CRC-32 |
+| 4 READ | offset | up to 9 bytes |
+| 5 CREATE | size, CRC-32 | |
+| 6 SETNAME | arg: part; 9 letters | |
+| 7 WRITE | offset, up to 5 bytes | |
+| 8 CLOSE | | the file is kept only if size and CRC-32 match |
 
-## How it will be tested
+Statuses: 0 OK, 1 no such file, 2 out of range, 3 damaged (CRC), 4 not
+ready (out of order), 5 could not save.
 
-- **Host tests (CI):** the editor's link and protocol cores against a model
-  of the relay that drops, duplicates and zeroes commands as above; the
-  broker against the same model.
-- **End to end (not CI: needs a ROM):** `editor.mb` in mGBA on gbagate's
-  simulated Multi-Player cable (`test/gblink_sim/mp_wire.h`, the shim's
-  `t_mp_attach`) to gbagate's GB-Link simulator, the broker driving that
-  simulator: export a `.pk3` by key presses and have PKHeX read it; import
-  one and have PKHeX and Emerald read the save. Both 2.2.7 and 3.0.
-- **Hardware:** a separate step: GB-Link and a gbagate board, USB and WiFi.
+- **The editor drives:** it sends a request in one round and zeros (which
+  the relay drops) until the reply with the same sequence number comes,
+  and sends it again after 8 rounds without one (`xfer_t.resend`); a call
+  fails after 600 rounds (10 s). B cancels.
+- **The broker answers a repeat without doing it twice:** the same type and
+  sequence as the last request gets the last reply again. A new link
+  (LinkConnected) forgets it.
+- **Presence:** the editor looks when it starts and each time Home's SAV
+  tab opens: if linked, HELLO; else the handshake (18 words: two whole
+  rounds, so an adapter already past its handshake stays in step) and
+  HELLO, giving up after 40 rounds. Only while it answers are Export (START
+  on a Pokémon) and Import (START on an empty box slot) shown.
+- **Export:** PKHeX's `.pk3`: 100 bytes, decrypted, with party stats (as
+  PKHeX's Save as .pk3 writes, `WriteDecryptedDataParty`), named species
+  and PID. The broker never overwrites: a second file of the same name gets
+  ` (2)`; names are cleaned (no paths); written to a `.part` file, then
+  renamed.
+- **Import:** `.pk3` (and `.3gpkm`) files in the folder, sorted; 80 or 100
+  bytes, decrypted or as the game keeps them (told apart by the checksum,
+  as PKHeX does). The editor checks it as any record (size, checksum,
+  species), asks, and places it in the box; it stays in RAM until Write to
+  cartridge.
+- **Setting the adapter up:** GetFirmwareInfo (0x0F) gives the version;
+  then the column of the table above; StartHandshake again on
+  HandshakeReceived, and after LinkReconnecting.
+
+## How it is tested
+
+- **Host tests (CI, `make test`):**
+  - `test/test_xfer.c`: the editor's cores against an in-memory relay and
+    broker that lose, repeat, corrupt and delay commands; every single-bit
+    flip of a command refused.
+  - `test/test_broker.py`: the broker against the editor's own `src/xfer.c`
+    (built as `build/libxfer.so`) through a model of each firmware's relay
+    (2.2.7: 64-byte messages of 4 commands; 3.0: 17-byte rounds with the
+    seat), with latency, loss and a 2-deep queue; its rules alone (no
+    overwrite, no path in a name, a damaged file not kept, a repeat not done
+    twice); the `'GB'` framing; the WebSocket client against a local server.
+  - `make fields-oracle`: PKHeX opens each exported record as a file, reads
+    every field as set, and would write the same 100 bytes back (but the
+    bad-egg flag, which PKHeX clears whenever it sets a checksum).
+- **End to end (not CI: needs a ROM, `make broker-e2e`):** `editor.mb` in
+  mGBA on gbagate's simulated Multi-Player cable to its GB-Link simulator,
+  the broker driving it: by key presses, Export box 1's first Pokémon
+  (PKHeX opens the file), Import it into slot 5 and a record as the game
+  keeps it into slot 6, Write to cartridge; the save holds both copies byte
+  for byte, PKHeX reads it, Emerald loads it. Passed 2026-12-08 on both
+  2.2.7 (gbagate `924e93b`) and 3.0.0 (gbagate `38637d1`): an export takes
+  about 2 s.
+- **Not yet:** hardware (GB-Link and a gbagate board, USB and WiFi); the
+  broker's serial and USB transports have run only against the framing
+  test, not a device.
 
 ## Not decided yet
 

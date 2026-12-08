@@ -38,6 +38,11 @@ on .NET, and this program is C for a 16 MHz ARM7 with 256 KB of RAM.
    - **START on a Pokémon** (Box or Party) offers Move, Clone and Delete, as
      PKHeX's slot menu does. For Move or Clone, choose where it goes (SELECT
      switches between Box and Party) and press A; B cancels.
+   - **Export and Import**, only while the file broker answers over the link
+     (`tools/pk3broker.py`, below): Export in that slot menu writes the
+     Pokémon to the broker's folder as PKHeX's `.pk3`; START on an empty
+     box slot lists the folder's `.pk3` files to Import one. The editor
+     looks for the broker when it starts and each time the SAV tab opens.
      - Into the party, a Pokémon gets its party stats (level from EXP, full
        HP, no status).
      - Into a box, its moves' PP are restored, as the game does.
@@ -172,6 +177,21 @@ before.
 If the GBA loses power while writing, the game finds that copy broken and loads
 the one before: the edits are lost, and the save is not.
 
+### The file broker
+
+Export and Import need a computer: `tools/pk3broker.py` (Python 3, standard
+library) drives a GB-Link adapter, or a gbagate board as one, in its GBA
+link relay mode, and keeps the files in a folder (`BROKER.md`):
+
+```sh
+python3 tools/pk3broker.py ~/pk3 --serial /dev/ttyACM0     # USB (CDC)
+python3 tools/pk3broker.py ~/pk3 --ws ws://<board address>/gblink
+python3 tools/pk3broker.py ~/pk3 --usb                     # needs pyusb
+```
+
+Start it, link the GBA to the adapter, then open SAV in the editor (or start
+the editor). Tried only in emulation so far.
+
 ## What it supports
 
 - **Games:** Ruby, Sapphire, FireRed, LeafGreen and Emerald, found by the
@@ -254,6 +274,8 @@ tables, too.
 |---|---|
 | `src/` | the portable core, host-tested: `g3save` (slots, sections, checksums), `mon` (pk3 records), `edit`, `growth`, `g3text` (the character set), `romdata` (the cartridge's tables) |
 | `gba/` | the GBA program: `main.c` (screens), `hw.c` (text and keys), `flash.c`, `crt0.s` and `editor.ld` (the multiboot image) |
+| `src/xfer.c`, `gba/link.c` | the file-transfer link: the Pokémon games' link layer as parent, the broker's protocol (`BROKER.md`) |
+| `tools/pk3broker.py` | the file broker, for a computer |
 | `tools/font.txt` | the font, 5×7, drawn for this program. `make font` makes `src/font_data.c`. |
 | `test/` | the host tests and the mGBA test |
 

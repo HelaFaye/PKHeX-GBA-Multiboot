@@ -7,7 +7,7 @@
 CORE := src/g3save.c src/mon.c src/g3text.c src/growth.c src/romdata.c src/edit.c src/fields.c src/sav3.c src/slots.c src/mem.c src/legal.c src/xfer.c
 HOSTCC ?= cc
 
-.PHONY: all test font clean mgba oracle mgba-oracle fields-oracle sav-oracle legal-oracle legal-judge no-assets
+.PHONY: all test font clean mgba oracle mgba-oracle fields-oracle sav-oracle legal-oracle legal-judge no-assets broker-e2e
 all: build/editor.mb
 
 CROSS ?= arm-none-eabi-
@@ -120,5 +120,12 @@ FORCE:
 oracle: build/oracle/Oracle.dll
 
 # the mGBA test, with PKHeX's reading of its saves checked too
+# Export and Import end to end: the editor in mGBA on gbagate's simulated
+# cable to its GB-Link simulator (GBLINK_SIM: a 2.2.7 or a 3.0 build), driven
+# by tools/pk3broker.py. Needs the ROM and gbagate's harness: not in CI.
+broker-e2e: build/editor.mb build/oracle/Oracle.dll
+	ORACLE="dotnet build/oracle/Oracle.dll" GBAGATE=$(GBAGATE) $(if $(GBLINK_SIM),GBLINK_SIM=$(GBLINK_SIM)) \
+	    python3 -I test/mgba/broker_e2e.py "$(ROM)" build/editor.mb build/broker-shots
+
 mgba-oracle: build/editor.mb build/oracle/Oracle.dll
 	ORACLE="dotnet build/oracle/Oracle.dll" GBAGATE=$(GBAGATE) python3 -I test/mgba/editor_emerald.py "$(ROM)" build/editor.mb build/editor-shots

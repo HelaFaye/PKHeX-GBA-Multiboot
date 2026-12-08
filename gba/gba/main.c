@@ -61,7 +61,7 @@ static int s_dirty;
 
 enum { SCR_MON = 3, SCR_NAME, SCR_CONFIRM, SCR_ERROR, SCR_FIELDS, SCR_HOME, SCR_TRAINER, SCR_BAG,
        SCR_DEX, SCR_BOXES, SCR_EVENTS, SCR_MISC, SCR_DAYCARE, SCR_BLOCKS, SCR_MAIL, SCR_FRONTIER, SCR_SLOTMENU,
-       SCR_HOF, SCR_MISCMENU, SCR_LEGAL, SCR_LINK, SCR_IMPORT };
+       SCR_HOF, SCR_MISCMENU, SCR_LEGAL, SCR_LINK, SCR_IMPORT, SCR_BUSY };
 
 static char buf[32];
 
@@ -1262,7 +1262,7 @@ static void export_mon(slot_t at) {
     n += 8;
     const char *ext = ".pk3";
     for (int k = 0; k < 5; k++) name[n++] = ext[k];
-    g_status.screen = SCR_LINK;
+    g_status.screen = SCR_BUSY;
     header("Export");
     put(1, 4, PAL_TEXT, "Sending");
     put(1, 5, PAL_FIELD, name);
@@ -1276,7 +1276,7 @@ static void import_mon(slot_t at) {
     static char names[IMPORT_MAX][29];
     static uint8_t got[IMPORT_MAX];
     uint8_t v;
-    g_status.screen = SCR_IMPORT;
+    g_status.screen = SCR_BUSY;
     header("Import");
     put(1, 4, PAL_TEXT, "Asking the broker...");
     footer("B: cancel");
@@ -1288,8 +1288,7 @@ static void import_mon(slot_t at) {
     int sel = 0;
     for (;;) {
         const int top = sel / 16 * 16;
-        g_status.screen = SCR_IMPORT;
-        g_status.erow = (uint32_t)sel;
+        g_status.screen = SCR_BUSY;           /* until the page's names are in */
         header("Import a .pk3");
         for (int k = top; k < n && k < top + 16; k++) {
             if (!got[k]) {
@@ -1302,6 +1301,8 @@ static void import_mon(slot_t at) {
             putn(1, 2 + k - top, k == sel ? PAL_SEL : PAL_FIELD, names[k], 28);
         }
         footer("A:import  B:back");
+        g_status.screen = SCR_IMPORT;
+        g_status.erow = (uint32_t)sel;
         const int k = wait_key();
         if (k & KEY_B) return;
         if (k & KEY_UP) sel = (sel + n - 1) % n;
@@ -1311,6 +1312,7 @@ static void import_mon(slot_t at) {
         if (!(k & KEY_A)) continue;
         uint8_t file[100];
         uint32_t size = 0;
+        g_status.screen = SCR_BUSY;
         header("Import");
         put(1, 4, PAL_TEXT, "Receiving");
         put(1, 5, PAL_FIELD, names[sel]);

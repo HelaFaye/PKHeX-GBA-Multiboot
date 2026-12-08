@@ -27,6 +27,7 @@ proposed upstream.
 | 34b7f4a | `test/no_assets.py`: no sprite of the ROM's may be packed into the image (sprites are read from the cartridge at run time) |
 | 3355f60 | mail (16), the swarm, gift ribbons; the Mailbox screen |
 | 3bfcb72 | the Battle Frontier: all 66 records (PKHeX's offset rules) and the 14 symbols; its screen |
+| (this commit), c9dd291, b98fe56 | **`.pk3` Export and Import over the link**, through the Python broker (`tools/pk3broker.py`, `BROKER.md`), shown only while a broker answers (the owner's rule). GB-Link 2.2.7 and 3.0, by `GetFirmwareInfo`; USB CDC, gbagate's WebSocket, the vendor interface. Exports are PKHeX's own `.pk3` (100 bytes, decrypted, party stats): PKHeX opens all 83 field records exported and would write them back byte for byte. End to end in mGBA on gbagate's simulated cable and GB-Link simulator, both versions: export by key presses, PKHeX opens the file; import it and a game-format record; the save holds both byte for byte, PKHeX and Emerald read it |
 | b595011 | legality: egg rules (pret's `SetInitialEggData`: no item, Japanese, hatch counter ≤ the species' egg cycles, level 5's EXP, no contest stats, a Poké Ball, also once hatched), each failed by PKHeX too; the wild-encounter warning from the cartridge's tables (pret's `gWildMonHeaders`; `gMapGroups` for a map's region map section, the met location). PKHeX's 606 legal Emerald Pokémon: no error; 39 warned, every one a gift or static encounter (starters, fossils, Castform, Beldum, Kecleon, Electrode, Sudowoodo, legendaries, roamers) or Feebas. Found on the way: PKHeX takes an egg whose PID and IVs correlate as Method 1 for a wild Pokémon, and fails it |
 | 584b26f | the e-Reader berry (Misc): pret's `EnigmaBerry` at SaveBlock1 + 0x31F8 (PKHeX's offset), all its fields; its checksum (pret's `GetEnigmaBerryChecksum`, the byte sum) set again only if it was edited. Checked by Emerald itself in mGBA: `IsEnigmaBerryValid` is 0 on a new game and 1 after the editor's key presses |
 | 590a129 | the learnset rule: level-up, TM/HM, tutor and egg moves and the evolution table read from the cartridge (`romdata`, pret's tables found by Bulbasaur's entries), a move none of them gives the Pokémon or its pre-evolutions is a warning; no PID/IV warning for in-game trades (met location 254: fixed PIDs). `romdata_find` is now one pass, one word read per step, run as ARM code from IWRAM (`.iwram` in `editor.ld`, copied by `crt0.s`): loading takes 1100 frames in mGBA (about 18 s), from 2450 before (and 4580 with the learnset search added as three byte-wise passes). `make legal-judge ROM=...`: PKHeX's encounter generator makes up to two legal Emerald Pokémon per species and the checker must report no error on any |
@@ -90,17 +91,10 @@ PR to kwsch/PKHeX, but only if the owner asks for one.
 
 1. The rest of PKHeX's Gen 3 editors, each with an oracle check:
    - Mystery Gift on Japanese saves (shorter structures);
-2. `.pk3` import and export (moving, cloning and deleting are done). The
-   owner's decision (2026-12-08): this needs more traffic over the link port
-   after the multiboot image is loaded, through a file-transfer broker
-   written in Python on the host side. The editor offers import and export
-   only when it finds that broker connected; otherwise they are not shown at
-   all. The broker supports both GBLink and GBAGate. **Designed, not built:**
-   `BROKER.md` (2026-12-08). Both adapters reach the GBA through GB-Link's
-   GBA link relay (mode 0x01, read from firmware 2.2.7 and 3.0.0): the
-   Pokémon games' own link layer, 8 halfwords a round, the editor the
-   parent. Next: the editor's link core and protocol with host tests, then
-   the broker, then the end-to-end test on gbagate's simulator and mGBA.
+2. The file broker on hardware: GB-Link and a gbagate board, USB and WiFi
+   (only emulated so far: `BROKER.md`, "How it is tested"). Then, if
+   wanted: whole saves over it (128 KB: minutes at about 50 bytes a second
+   of payload), and gbagate's faster paths.
 3. The legality checker's next rules, each with a case PKHeX fails: the
    static encounters and gifts (the warnings above), egg moves on eggs (an
    egg knows every level-up move to level 5), Ruby/Sapphire and
