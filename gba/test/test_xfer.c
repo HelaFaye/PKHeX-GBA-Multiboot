@@ -200,7 +200,7 @@ static int start(void)
 {
     link_.word = adapter_word;
     link_.ctx = 0;
-    if (!xlink_connect(&link_, 20))
+    if (!xlink_connect(&link_, 18))
         return 0;
     xfer_init(&x, &link_);
     return 1;
@@ -297,7 +297,7 @@ int main(void)
     reset();
     net.no_handshake = 1;
     CHECK(!start(), "no handshake: not linked");
-    CHECK(ad.words == 20, "tries %d words", ad.words);
+    CHECK(ad.words == 18, "tries %d words", ad.words);
     reset();
     CHECK(start(), "handshake");
     net.dead = 1;

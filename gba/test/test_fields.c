@@ -105,6 +105,15 @@ int main(int argc, char **argv) {
             FILE *o = fopen(p, "wb");
             fwrite(raw, 1, 100, o);
             fclose(o);
+            /* and as the editor exports it (mon_to_pk3): PKHeX's .pk3 */
+            mon_t e;
+            uint8_t file[100];
+            mon_load(&e, raw, 1);
+            mon_to_pk3(&e, file);
+            snprintf(p, sizeof p, "%s/%02d.file.pk3", dir, i);
+            o = fopen(p, "wb");
+            fwrite(file, 1, 100, o);
+            fclose(o);
             if (f->kind == FK_TEXT) fprintf(exp, "%02d\t%s\ttext\t%s\n", i, f->name, text);
             else fprintf(exp, "%02d\t%s\tnum\t%u\n", i, f->name, v);
         }

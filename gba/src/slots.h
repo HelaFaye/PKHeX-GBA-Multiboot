@@ -35,6 +35,9 @@ int slot_present(g3_save_t *s, slot_t at);
 int slot_move(g3_save_t *s, const slot_env_t *env, slot_t from, slot_t to);
 /* Copy from onto to, replacing whatever is there. */
 int slot_clone(g3_save_t *s, const slot_env_t *env, slot_t from, slot_t to);
+/* A box record as a party one: level and stats from the cartridge, HP
+ * full, no status, no mail (as the game does on withdrawal). */
+void slot_party_form(const slot_env_t *env, mon_t *m);
 /* Empty a slot (the party moves up). */
 void slot_delete(g3_save_t *s, slot_t at);
 #endif

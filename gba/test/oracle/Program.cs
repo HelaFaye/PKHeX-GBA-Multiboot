@@ -3,8 +3,8 @@
 using System.Text.Json;
 using PKHeX.Core;
 
-if (args.Length < 2 || (args[0] != "legal" && args.Length > 3) || (args[0] != "dump" && args[0] != "pk3" && args[0] != "blank-e" && args[0] != "legal" && args[0] != "gen-legal")) {
-    Console.Error.WriteLine("oracle dump <file.sav> [E] | oracle pk3 <file.pk3> | oracle blank-e <out.sav> | oracle legal <file.pk3>... | oracle gen-legal <dir>");
+if (args.Length < 2 || (args[0] != "legal" && args.Length > 3) || (args[0] != "dump" && args[0] != "pk3" && args[0] != "pk3file" && args[0] != "blank-e" && args[0] != "legal" && args[0] != "gen-legal")) {
+    Console.Error.WriteLine("oracle dump <file.sav> [E] | oracle pk3 <file.pk3> | oracle pk3file <file.pk3> | oracle blank-e <out.sav> | oracle legal <file.pk3>... | oracle gen-legal <dir>");
     return 2;
 }
 if (args[0] == "blank-e") {
@@ -70,6 +70,19 @@ if (args[0] == "pk3") {
     PokeCrypto.Decrypt3(raw);
     var pk = new PK3(raw);
     Console.WriteLine(JsonSerializer.Serialize(Mon(pk)));
+    return 0;
+}
+if (args[0] == "pk3file") {
+    // a .pk3 file as PKHeX opens one (EntityFormat.GetFromBytes), and whether
+    // PKHeX would write the same bytes back (its Save as .pk3:
+    // WriteDecryptedDataParty, 100 bytes)
+    var raw = File.ReadAllBytes(args[1]);
+    if (EntityFormat.GetFromBytes(raw.ToArray()) is not PK3 pk) { Console.Error.WriteLine("PKHeX does not open it as a PK3"); return 1; }
+    var mon = Mon(pk);
+    var ok = pk.ChecksumValid;
+    var back = new byte[pk.SIZE_PARTY];
+    pk.WriteDecryptedDataParty(back);     // RefreshChecksum: it clears the bad-egg flag
+    Console.WriteLine(JsonSerializer.Serialize(new { mon, checksum_ok = ok, same_as_pkhex_export = back.AsSpan().SequenceEqual(raw) }));
     return 0;
 }
 // "E" says it is Emerald: a nearly blank save gives PKHeX's detection nothing to go on

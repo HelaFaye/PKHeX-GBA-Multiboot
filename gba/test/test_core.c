@@ -283,6 +283,27 @@ static void test_records(void) {
     CHECK("a damaged record fails its checksum", !n.checksum_ok);
     CHECK("PP Ups cleared for a replaced move", ({ mon_t q = m; q.b[32 + 8] = 0xFF;
           mon_set_move(&q, 1, 33, 35); mon_pp_bonuses(&q) == 0xF3; }));
+
+    /* .pk3 files: PKHeX's decrypted form out; either form, 80 or 100 bytes, in */
+    raw[40] ^= 1;
+    mon_load(&n, raw, 1);
+    uint8_t pk[100], enc[100];
+    mon_to_pk3(&n, pk);
+    CHECK(".pk3: plain bytes, G A E M decrypted, the party stats", !memcmp(pk, n.b, 28) &&
+          !memcmp(pk + 32, n.b + 32, 68) && get16(pk + 28) == mon_checksum(&n));
+    mon_t f;
+    CHECK(".pk3: read back (decrypted, 100)", mon_from_pk3(&f, pk, 100) && !f.party && !memcmp(f.b, pk, 80));
+    CHECK(".pk3: read back (decrypted, 80)", mon_from_pk3(&f, pk, 80) && !f.party && !memcmp(f.b, pk, 80));
+    n.party = 1;
+    mon_store(&n, enc);
+    CHECK(".pk3: read as the game keeps it (100)", mon_from_pk3(&f, enc, 100) && !memcmp(f.b, pk, 80) && !f.party);
+    CHECK(".pk3: read as the game keeps it (80)", mon_from_pk3(&f, enc, 80) && !memcmp(f.b, pk, 80));
+    CHECK(".pk3: other sizes refused", !mon_from_pk3(&f, pk, 79) && !mon_from_pk3(&f, pk, 136));
+    pk[50] ^= 4;
+    CHECK(".pk3: a damaged file refused", !mon_from_pk3(&f, pk, 80));
+    pk[50] ^= 4;
+    pk[19] = 0;
+    CHECK(".pk3: no species flag, refused", !mon_from_pk3(&f, pk, 80));
 }
 
 /* ---- text and growth ------------------------------------------------------ */
@@ -324,7 +345,7 @@ static void test_growth(void) {
     /* A worked example: Garchomp's base stats are not Gen 3, so a made-up
      * species with round numbers: base 100 everywhere, level 50, IV 31,
      * EV 252 in Atk; Adamant (+Atk, -SpA). */
-    species_stats_t sp = {{100, 100, 100, 100, 100, 100}, 0, {0, 0}};
+    species_stats_t sp = {{100, 100, 100, 100, 100, 100}, 0, {0, 0}, 0};
     uint8_t iv[6] = {31, 31, 31, 31, 31, 31}, ev[6] = {0, 252, 0, 0, 0, 0};
     uint16_t st[6];
     growth_stats(&sp, 1, 50, 3, iv, ev, st);
@@ -505,7 +526,7 @@ static void test_rom(const char *rom_path, const char *sym_path) {
 
 static void test_edits(void) {
     printf("edits\n");
-    species_stats_t sp = {{40, 45, 35, 70, 65, 55}, GROWTH_MEDIUM_SLOW, {65, 0}};   /* Treecko's */
+    species_stats_t sp = {{40, 45, 35, 70, 65, 55}, GROWTH_MEDIUM_SLOW, {65, 0}, 0};   /* Treecko's */
     uint8_t raw[100] = {0};
     put32(raw, 1234567);                       /* nature 1234567 % 25 = 17, Quiet: +SpA -Spe */
     put32(raw + 4, 0x0BADF00D);

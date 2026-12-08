@@ -33,7 +33,9 @@ typedef struct {
 } xlink_t;
 
 /* The handshake: 0xB9A0 until the child answers 0xB9A0, then 0x8FFF.
- * Returns 1 when linked, 0 after tries words with no answer. */
+ * Returns 1 when linked, 0 after tries words with no answer. Give a
+ * multiple of 9 (a round's words): a child already past its handshake then
+ * takes the tries as whole rounds and stays in step. */
 int xlink_connect(xlink_t *l, int tries);
 /* One round: the checksum word, then the 8 words of tx; rx gets the
  * child's 8 words (all zero when the broker has nothing to send).

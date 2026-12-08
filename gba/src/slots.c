@@ -26,26 +26,30 @@ int slot_present(g3_save_t *s, slot_t at) {
 
 static void load(g3_save_t *s, slot_t at, mon_t *m) { mon_load(m, slot_ptr(s, at), at.kind == SLOT_PARTY); }
 
+void slot_party_form(const slot_env_t *env, mon_t *m) {
+    if (m->party) return;
+    m->party = 1;
+    mem_set(m->b + 80, 0, 20);
+    species_stats_t sp;
+    if (env->stats(env->ctx, mon_species(m), &sp)) {
+        uint8_t iv[6], ev[6];
+        for (int k = 0; k < 6; k++) { iv[k] = mon_iv(m, k); ev[k] = mon_ev(m, k); }
+        uint16_t st[6];
+        const int level = edit_level(m, &sp);
+        growth_stats(&sp, mon_species(m), level, mon_nature(m), iv, ev, st);
+        mon_set_party_stats(m, (uint8_t)level, st, st[0]);   /* HP full, no status */
+    }
+    if (!is_mail(mon_item(m))) m->b[85] = 0xFF;   /* no mail */
+}
+
 /* Write m into at, in at's format; a party slot past the end is the end. */
 static void put(g3_save_t *s, const slot_env_t *env, slot_t at, mon_t m) {
     if (at.kind == SLOT_PARTY) {
         const int n = g3_party_count(s);
         if (at.idx >= n) at.idx = (uint8_t)n;
         if (at.idx >= 6) return;
-        if (!m.party) {                              /* from a box: a party record */
-            m.party = 1;
-            mem_set(m.b + 80, 0, 20);
-            species_stats_t sp;
-            if (env->stats(env->ctx, mon_species(&m), &sp)) {
-                uint8_t iv[6], ev[6];
-                for (int k = 0; k < 6; k++) { iv[k] = mon_iv(&m, k); ev[k] = mon_ev(&m, k); }
-                uint16_t st[6];
-                const int level = edit_level(&m, &sp);
-                growth_stats(&sp, mon_species(&m), level, mon_nature(&m), iv, ev, st);
-                mon_set_party_stats(&m, (uint8_t)level, st, st[0]);   /* HP full, no status */
-            }
-        }
-        if (!is_mail(mon_item(&m))) m.b[85] = 0xFF;   /* no mail */
+        if (!m.party) slot_party_form(env, &m);      /* from a box: a party record */
+        else if (!is_mail(mon_item(&m))) m.b[85] = 0xFF;   /* no mail */
         mon_store(&m, slot_ptr(s, at));
         if (at.idx >= n) *party_count(s) = (uint8_t)(n + 1);
     } else {

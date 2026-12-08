@@ -208,7 +208,9 @@ int xfer_put(xfer_t *x, const char *name, const uint8_t *buf, uint32_t size)
     int r = call(x, XF_CREATE, 0, p, 8);
     if (r != XF_OK)
         return r;
-    int nl = (int)strlen(name);
+    int nl = 0;
+    while (name[nl])
+        nl++;
     for (int part = 0; part * XF_PAYLOAD <= nl && part < 256; part++) {
         int k = nl - part * XF_PAYLOAD;
         if (k > XF_PAYLOAD)

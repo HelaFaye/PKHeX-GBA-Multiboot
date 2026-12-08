@@ -23,8 +23,10 @@
 #include "../src/romdata.h"
 #include "../src/sav3.h"
 #include "../src/slots.h"
+#include "../src/xfer.h"
 #include "flash.h"
 #include "hw.h"
+#include "link.h"
 
 #define ROM ((const uint8_t *)0x08000000)
 #define ROM_SCAN 0x01000000u              /* 16 MB: every Generation 3 game */
@@ -44,6 +46,8 @@ typedef struct {
     uint32_t box;                         /* the box shown */
     uint32_t etab;                        /* the editor's tab */
     uint32_t erow;                        /* the editor's row */
+    uint32_t broker;                      /* a file broker answered (BROKER.md) */
+    int32_t last_xfer;                    /* the last transfer: XF_OK, XF_ERR_*, -1 the link */
 } status_t;
 __attribute__((section(".status"))) volatile status_t g_status;
 
@@ -57,7 +61,7 @@ static int s_dirty;
 
 enum { SCR_MON = 3, SCR_NAME, SCR_CONFIRM, SCR_ERROR, SCR_FIELDS, SCR_HOME, SCR_TRAINER, SCR_BAG,
        SCR_DEX, SCR_BOXES, SCR_EVENTS, SCR_MISC, SCR_DAYCARE, SCR_BLOCKS, SCR_MAIL, SCR_FRONTIER, SCR_SLOTMENU,
-       SCR_HOF, SCR_MISCMENU, SCR_LEGAL };
+       SCR_HOF, SCR_MISCMENU, SCR_LEGAL, SCR_LINK, SCR_IMPORT };
 
 static char buf[32];
 
@@ -1188,23 +1192,169 @@ static int env_stats(void *c, uint16_t sp, species_stats_t *o) { (void)c; return
 static uint8_t env_pp(void *c, uint16_t mv) { (void)c; return romdata_move_pp(&s_rd, mv); }
 static const slot_env_t s_env = {env_stats, env_pp, 0};
 
-/* START on a Pokemon: Move, Clone or Delete, as PKHeX's slot menu. Returns
- * 1 for a move, 2 for a clone (then a slot is picked), 0 otherwise. */
+/* ---- the file broker (BROKER.md) ------------------------------------------
+ * Import and Export are offered only while a broker answers: it is looked
+ * for when the editor starts and each time Home's SAV tab opens. */
+static xlink_t s_link;
+static xfer_t s_xf;
+static int s_broker;
+static uint16_t s_files;
+
+/* Each round of a transfer: a frame; B cancels. */
+static int xfer_tick(void *ctx, uint32_t round) {
+    (void)ctx; (void)round;
+    vsync();
+    return !(keys_poll() & KEY_B);
+}
+
+static void broker_probe(void) {
+    static int linked;
+    uint8_t v;
+    if (!s_link.word) {
+        s_link.word = link_word;
+        xfer_init(&s_xf, &s_link);        /* once: sequence numbers run on across looks */
+        s_xf.tick = xfer_tick;
+    }
+    link_init();
+    s_broker = 0;
+    s_xf.give_up = 40;
+    if (linked)                           /* still linked: just ask */
+        s_broker = xfer_hello(&s_xf, &v, &s_files) == XF_OK;
+    if (!s_broker) {
+        /* 18 words: two whole rounds if the adapter is past its handshake */
+        linked = xlink_connect(&s_link, 18);
+        if (linked) s_broker = xfer_hello(&s_xf, &v, &s_files) == XF_OK;
+    }
+    s_xf.give_up = 600;                   /* 10 s without a reply, once it has answered */
+    g_status.broker = (uint32_t)s_broker;
+}
+
+static void xfer_result(const char *title, int r, const char *good) {
+    g_status.last_xfer = r;
+    g_status.screen = SCR_LINK;
+    header(title);
+    if (r == XF_OK) put(1, 6, PAL_GOOD, good);
+    else {
+        static const char *const why[] = {"", "No such file.", "Too big, or out of range.", "It arrived damaged.",
+                                          "The broker was not ready.", "The broker could not save it."};
+        put(1, 6, PAL_WARN, r < 0 ? "The link did not answer." : r <= XF_ERR_IO ? why[r] : "The broker refused it.");
+        if (r < 0) { s_broker = 0; g_status.broker = 0; put(1, 8, PAL_TEXT, "Open SAV to look again."); }
+    }
+    footer("A: back");
+    while (!(wait_key() & (KEY_A | KEY_B))) {}
+}
+
+static void export_mon(slot_t at) {
+    mon_t m;
+    uint8_t pk[100];
+    mon_load(&m, slot_ptr(&s_save, at), slot_is_party(at));
+    slot_party_form(&s_env, &m);          /* PKHeX's .pk3: 100 bytes, as it saves them */
+    mon_to_pk3(&m, pk);
+    /* PKHeX-like: species, PID, .pk3 (letters the font has) */
+    char name[40], sp[12];
+    int n = 0;
+    romdata_species_name(&s_rd, mon_species(&m), sp);
+    for (int k = 0; sp[k] && n < 12; k++)
+        if ((sp[k] >= 'A' && sp[k] <= 'Z') || (sp[k] >= 'a' && sp[k] <= 'z') || (sp[k] >= '0' && sp[k] <= '9'))
+            name[n++] = sp[k];
+    name[n++] = ' ';
+    fmt_hex(name + n, mon_pid(&m), 8);
+    n += 8;
+    const char *ext = ".pk3";
+    for (int k = 0; k < 5; k++) name[n++] = ext[k];
+    g_status.screen = SCR_LINK;
+    header("Export");
+    put(1, 4, PAL_TEXT, "Sending");
+    put(1, 5, PAL_FIELD, name);
+    footer("B: cancel");
+    xfer_result("Export", xfer_put(&s_xf, name, pk, 100), "Sent to the broker.");
+}
+
+/* START on an empty box slot: a .pk3 from the broker's folder. */
+#define IMPORT_MAX 64
+static void import_mon(slot_t at) {
+    static char names[IMPORT_MAX][29];
+    static uint8_t got[IMPORT_MAX];
+    uint8_t v;
+    g_status.screen = SCR_IMPORT;
+    header("Import");
+    put(1, 4, PAL_TEXT, "Asking the broker...");
+    footer("B: cancel");
+    int r = xfer_hello(&s_xf, &v, &s_files);
+    if (r != XF_OK) { xfer_result("Import", r, ""); return; }
+    const int n = s_files < IMPORT_MAX ? s_files : IMPORT_MAX;
+    if (n == 0) { xfer_result("Import", XF_ERR_NOFILE, ""); return; }
+    mem_set(got, 0, sizeof got);
+    int sel = 0;
+    for (;;) {
+        const int top = sel / 16 * 16;
+        g_status.screen = SCR_IMPORT;
+        g_status.erow = (uint32_t)sel;
+        header("Import a .pk3");
+        for (int k = top; k < n && k < top + 16; k++) {
+            if (!got[k]) {
+                putn(1, 2 + k - top, PAL_DIM, "...", 28);
+                vsync();
+                r = xfer_name(&s_xf, (uint16_t)k, names[k], 29);
+                if (r != XF_OK) { xfer_result("Import", r, ""); return; }
+                got[k] = 1;
+            }
+            putn(1, 2 + k - top, k == sel ? PAL_SEL : PAL_FIELD, names[k], 28);
+        }
+        footer("A:import  B:back");
+        const int k = wait_key();
+        if (k & KEY_B) return;
+        if (k & KEY_UP) sel = (sel + n - 1) % n;
+        if (k & KEY_DOWN) sel = (sel + 1) % n;
+        if (k & KEY_R) sel = (sel + 16) % n;
+        if (k & KEY_L) sel = (sel + n - 16 + n) % n;
+        if (!(k & KEY_A)) continue;
+        uint8_t file[100];
+        uint32_t size = 0;
+        header("Import");
+        put(1, 4, PAL_TEXT, "Receiving");
+        put(1, 5, PAL_FIELD, names[sel]);
+        footer("B: cancel");
+        r = xfer_get(&s_xf, (uint16_t)sel, file, sizeof file, &size);
+        if (r != XF_OK) { xfer_result("Import", r, ""); return; }
+        mon_t m;
+        if (!mon_from_pk3(&m, file, size)) {
+            g_status.last_xfer = XF_ERR_CHECK;
+            header("Import");
+            put(1, 6, PAL_WARN, "Not a Generation 3 record:");
+            put(1, 7, PAL_WARN, "its size or checksum is wrong.");
+            footer("A: back");
+            while (!(wait_key() & (KEY_A | KEY_B))) {}
+            continue;
+        }
+        if (!confirm("Put this Pokemon here?")) continue;
+        mon_store(&m, slot_ptr(&s_save, at));
+        s_dirty = 1;
+        xfer_result("Import", XF_OK, "In the box: not written yet.");
+        return;
+    }
+}
+
+/* START on a Pokemon: Move, Clone or Delete, as PKHeX's slot menu, and
+ * Export while a broker answers. Returns 1 for a move, 2 for a clone (then
+ * a slot is picked), 0 otherwise. */
 static int slot_menu(slot_t at) {
-    static const char *const ops[3] = {"Move", "Clone", "Delete"};
+    static const char *const ops[4] = {"Move", "Clone", "Delete", "Export"};
+    const int n = s_broker ? 4 : 3;
     int sel = 0;
     for (;;) {
         fill(0, 17, 30, 2, PAL_HEAD);
-        for (int k = 0; k < 3; k++) putn(1 + 9 * k, 17, k == sel ? PAL_SEL : PAL_HEAD, ops[k], 8);
+        for (int k = 0; k < n; k++) putn(1 + 7 * k, 17, k == sel ? PAL_SEL : PAL_HEAD, ops[k], 6);
         put(1, 18, PAL_HEAD, "A: choose  B: cancel");
         g_status.screen = SCR_SLOTMENU;
         g_status.field = (uint32_t)sel;
         const int k = wait_key();
         if (k & KEY_B) return 0;
-        if (k & KEY_RIGHT) sel = (sel + 1) % 3;
-        if (k & KEY_LEFT) sel = (sel + 2) % 3;
+        if (k & KEY_RIGHT) sel = (sel + 1) % n;
+        if (k & KEY_LEFT) sel = (sel + n - 1) % n;
         if (!(k & KEY_A)) continue;
         if (sel < 2) return sel + 1;
+        if (sel == 3) { export_mon(at); return 0; }
         if (confirm("Delete this Pokemon?")) { slot_delete(&s_save, at); s_dirty = 1; }
         return 0;
     }
@@ -1225,7 +1375,11 @@ static void home(void) {
         else draw_sav(ssel);
         if (held) footer(held == 1 ? "MOVE: A:put here  B:cancel" : "CLONE: A:put here  B:cancel");
         const int k = wait_key();
-        if (k & KEY_SELECT) { tab = (tab + 1) % (held ? 2 : 3); continue; }   /* holding: Box and Party */
+        if (k & KEY_SELECT) {
+            tab = (tab + 1) % (held ? 2 : 3);       /* holding: Box and Party */
+            if (tab == 2) broker_probe();
+            continue;
+        }
         const slot_t here = tab == 0 ? (slot_t){SLOT_BOX, (uint8_t)box, (uint8_t)bsel}
                                      : (slot_t){SLOT_PARTY, 0, (uint8_t)psel};
         if (held && tab < 2) {
@@ -1240,6 +1394,9 @@ static void home(void) {
         } else if ((k & KEY_START) && tab < 2 && slot_present(&s_save, here)) {
             held = slot_menu(here);
             from = here;
+            continue;
+        } else if ((k & KEY_START) && tab == 0 && s_broker) {
+            import_mon(here);
             continue;
         }
         if (tab == 0) {
@@ -1295,6 +1452,7 @@ int main(void) {
     g_status.tables = (uint32_t)romdata_find(&s_rd, ROM, ROM_SCAN);
     icons_init();
     load_or_fail();
+    broker_probe();
     home();
     return 0;
 }

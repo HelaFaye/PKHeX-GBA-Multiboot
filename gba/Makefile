@@ -13,7 +13,7 @@ all: build/editor.mb
 CROSS ?= arm-none-eabi-
 GBA_CFLAGS := -mcpu=arm7tdmi -mthumb -mthumb-interwork -O2 -ffreestanding -fno-builtin -fno-tree-loop-distribute-patterns \
               -std=c11 -Wall -Wextra -ffunction-sections -fdata-sections
-GBA_SRC := $(CORE) gba/main.c gba/hw.c gba/flash.c gba/libc_min.c src/font_data.c
+GBA_SRC := $(CORE) gba/main.c gba/hw.c gba/flash.c gba/link.c gba/libc_min.c src/font_data.c
 
 build/editor.elf: gba/crt0.s gba/editor.ld $(GBA_SRC) src/*.h gba/*.h | build
 	$(CROSS)gcc $(GBA_CFLAGS) -nostdlib -nostartfiles -T gba/editor.ld -Wl,--gc-sections \
@@ -42,9 +42,14 @@ build/test_fields: test/test_fields.c src/fields.c src/mon.c src/g3text.c src/me
 build/test_xfer: test/test_xfer.c src/xfer.c src/xfer.h | build
 	$(HOSTCC) -std=gnu11 -O1 -g -Wall -Wextra -fsanitize=address,undefined -o $@ test/test_xfer.c src/xfer.c
 
-test: build/test_core build/test_flash build/test_fields build/test_legal build/test_xfer $(if $(ROM),no-assets)
+# the editor's link core as a library, for the broker's test
+build/libxfer.so: test/xfer_shim.c src/xfer.c src/xfer.h | build
+	$(HOSTCC) -std=gnu11 -O1 -g -Wall -Wextra -shared -fPIC -o $@ test/xfer_shim.c src/xfer.c
+
+test: build/test_core build/test_flash build/test_fields build/test_legal build/test_xfer build/libxfer.so $(if $(ROM),no-assets)
 	./build/test_core $(if $(ROM),"$(ROM)" "$(SYM)")
 	./build/test_xfer
+	python3 -I test/test_broker.py build/libxfer.so
 	./build/test_flash
 	./build/test_fields
 	mkdir -p build/legal

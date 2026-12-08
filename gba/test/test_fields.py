@@ -65,7 +65,7 @@ def read(name, j):
 
 
 def main(d, oracle):
-    fails = n = 0
+    fails = n = files = 0
     for line in open(os.path.join(d, 'expected.tsv')):
         idx, name, kind, want = line.rstrip('\n').split('\t')
         r = subprocess.run(oracle + ['pk3', os.path.join(d, idx + '.pk3')], capture_output=True, text=True)
@@ -80,7 +80,18 @@ def main(d, oracle):
         if not ok:
             fails += 1
             print('  FAIL  %-20s set %s, PKHeX reads %r' % (name, want, got))
-    print('test_fields.py: %d fields read by PKHeX, %s' % (n, 'all as set' if not fails else '%d FAILED' % fails))
+        # the same record as the editor exports it: a file PKHeX opens, the
+        # bytes PKHeX would write (but for the bad-egg flag, which PKHeX
+        # clears whenever it sets a checksum), and the field as set
+        r = subprocess.run(oracle + ['pk3file', os.path.join(d, idx + '.file.pk3')], capture_output=True, text=True)
+        f = json.loads(r.stdout) if not r.returncode else None
+        files += 1
+        if (f is None or not f['checksum_ok'] or (not f['same_as_pkhex_export'] and name != 'Bad egg')
+                or read(name, f['mon']) != got):
+            fails += 1
+            print('  FAIL  %-20s exported: %s' % (name, f if f else r.stderr.strip()[:200]))
+    print('test_fields.py: %d fields read by PKHeX, %d exported .pk3 files opened by it, %s'
+          % (n, files, 'all as set' if not fails else '%d FAILED' % fails))
     return 1 if fails else 0
 
 

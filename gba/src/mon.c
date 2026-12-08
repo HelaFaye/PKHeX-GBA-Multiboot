@@ -51,6 +51,21 @@ void mon_store(const mon_t *m, uint8_t *dst) {
     if (m->party) mem_copy(dst + 80, m->b + 80, 20);
 }
 
+void mon_to_pk3(const mon_t *m, uint8_t out[100]) {
+    mem_copy(out, m->b, 100);
+    wr16(out + 28, mon_checksum(m));
+}
+
+int mon_from_pk3(mon_t *m, const uint8_t *file, uint32_t size) {
+    if (size != 80 && size != 100) return 0;
+    mem_set(m->b, 0, sizeof m->b);
+    mem_copy(m->b, file, 80);
+    m->party = 0;
+    m->checksum_ok = mon_checksum(m) == rd16(m->b + 28);
+    if (!m->checksum_ok) mon_load(m, file, 0);
+    return m->checksum_ok && mon_present(m);
+}
+
 int mon_present(const mon_t *m) { return (m->b[19] & 2) && mon_species(m) != 0; }
 int mon_is_egg(const mon_t *m) { return (m->b[19] & 4) || (rd32(SUB(m, M) + 4) >> 30 & 1); }
 uint16_t mon_species(const mon_t *m) { return rd16(SUB(m, G)); }

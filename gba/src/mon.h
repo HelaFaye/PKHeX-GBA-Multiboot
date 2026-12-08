@@ -25,6 +25,14 @@ enum { STAT_HP, STAT_ATK, STAT_DEF, STAT_SPE, STAT_SPA, STAT_SPD };   /* the gam
 void mon_load(mon_t *m, const uint8_t *src, int party);
 void mon_store(const mon_t *m, uint8_t *dst);       /* encrypts, sets the checksum */
 uint16_t mon_checksum(const mon_t *m);
+/* A .pk3 file as PKHeX writes it: 100 bytes, decrypted, G A E M, with the
+ * checksum, and the party stats (a box record's: slot_party_form first). */
+void mon_to_pk3(const mon_t *m, uint8_t out[100]);
+/* A .pk3 file as PKHeX reads it: 80 or 100 bytes, decrypted or as the game
+ * keeps them (PKHeX tells them apart by the checksum, and so does this).
+ * Returns 1 for a record with a good checksum and a species, else 0. The
+ * record comes as a box record (party is 0). */
+int mon_from_pk3(mon_t *m, const uint8_t *file, uint32_t size);
 
 uint32_t mon_pid(const mon_t *m);
 uint32_t mon_otid(const mon_t *m);
