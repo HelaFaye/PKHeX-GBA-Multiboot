@@ -29,7 +29,11 @@ typedef struct {
     uint32_t mon_icons, mon_icon_pal_idx, mon_icon_pals, item_icons;
     /* internal species -> National Dex number (u16, index species - 1); 0: not found */
     uint32_t national;
+    /* decorations (pret's gDecorations: 32 bytes each, the name at byte 1);
+     * 0: not found (FireRed/LeafGreen have none) */
+    uint32_t decor;
 } romdata_t;
+#define RD_DECOR_MAX    120       /* DECOR_COUNT - 1 */
 
 #define RD_SPECIES_MAX  411       /* internal species 1..411 (412 is the egg) */
 #define RD_MOVES_MAX    354
@@ -42,6 +46,8 @@ int romdata_find(romdata_t *rd, const uint8_t *rom, uint32_t size);
 void romdata_species_name(const romdata_t *rd, uint16_t species, char *out);
 void romdata_move_name(const romdata_t *rd, uint16_t move, char *out);
 void romdata_item_name(const romdata_t *rd, uint16_t item, char *out);
+/* A decoration's name (17 bytes); 0 gives "-". */
+void romdata_decor_name(const romdata_t *rd, uint16_t decor, char *out);
 /* A species' base stats and growth rate; 0 when the table is not found. */
 #include "growth.h"
 int romdata_species_stats(const romdata_t *rd, uint16_t species, species_stats_t *out);

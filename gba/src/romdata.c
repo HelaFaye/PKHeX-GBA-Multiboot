@@ -9,6 +9,7 @@ static const uint8_t dash[] = {0xAE, 0xFF};
 static const uint8_t pound[] = {0xCA, 0xC9, 0xCF, 0xC8, 0xBE, 0xFF};
 static const uint8_t q8[] = {0xAC, 0xAC, 0xAC, 0xAC, 0xAC, 0xAC, 0xAC, 0xAC, 0xFF};
 static const uint8_t master_ball[] = {0xC7, 0xBB, 0xCD, 0xCE, 0xBF, 0xCC, 0x00, 0xBC, 0xBB, 0xC6, 0xC6, 0xFF};
+static const uint8_t small_desk[] = {0xCD, 0xC7, 0xBB, 0xC6, 0xC6, 0x00, 0xBE, 0xBF, 0xCD, 0xC5, 0xFF};   /* SMALL DESK */
 static const uint8_t bulba_stats[] = {45, 49, 49, 45, 65, 65, 12, 3};   /* types: Grass, Poison */
 /* Pound and Karate Chop: effect, power, type, accuracy, PP, effect chance */
 static const uint8_t pound_move[] = {0, 40, 0, 100, 35, 0};
@@ -83,8 +84,9 @@ int romdata_find(romdata_t *rd, const uint8_t *rom, uint32_t size) {
     rd->items_max = 0;
     rd->mon_icons = rd->mon_icon_pal_idx = rd->mon_icon_pals = rd->item_icons = 0;
     rd->national = 0;
+    rd->decor = 0;
     int found = 0;
-    for (uint32_t off = 0x200; off + 64 <= size && found < 5; off += 4) {
+    for (uint32_t off = 0x200; off + 64 <= size && (found < 5 || !rd->decor); off += 4) {
         const uint8_t *p = rom + off;
         /* the cheapest test first: one byte of each table's first entry */
         if (p[0] == 0xAC) {
@@ -98,7 +100,11 @@ int romdata_find(romdata_t *rd, const uint8_t *rom, uint32_t size) {
                 rd->move_names = off; found++;
             }
         } else if (p[0] == 0) {
-            if (!rd->base_stats && at(p + 28, bulba_stats, sizeof bulba_stats) && zero(p, 8)) {
+            /* decorations: entries 0 and 1 are both the SMALL DESK, numbered 0 and 1 */
+            if (!rd->decor && p[32] == 1 && at(p + 1, small_desk, sizeof small_desk) &&
+                at(p + 33, small_desk, sizeof small_desk)) {
+                rd->decor = off;
+            } else if (!rd->base_stats && at(p + 28, bulba_stats, sizeof bulba_stats) && zero(p, 8)) {
                 rd->base_stats = off; found++;
             } else if (!rd->moves && zero(p, 12) && at(p + 12, pound_move, sizeof pound_move) &&
                        at(p + 24, chop_move, sizeof chop_move)) {
@@ -137,6 +143,12 @@ void romdata_move_name(const romdata_t *rd, uint16_t move, char *out) {
     if (move == 0) { out[0] = '-'; out[1] = 0; return; }
     if (!rd->move_names || move > RD_MOVES_MAX) { number(out, move); return; }
     g3_decode(rd->rom + rd->move_names + move * 13, 12, out);
+}
+
+void romdata_decor_name(const romdata_t *rd, uint16_t decor, char *out) {
+    if (decor == 0) { out[0] = '-'; out[1] = 0; return; }
+    if (!rd->decor || decor > RD_DECOR_MAX) { number(out, decor); return; }
+    g3_decode(rd->rom + rd->decor + decor * 32 + 1, 16, out);
 }
 
 void romdata_item_name(const romdata_t *rd, uint16_t item, char *out) {

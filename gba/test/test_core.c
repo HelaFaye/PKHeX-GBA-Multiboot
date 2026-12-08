@@ -433,6 +433,17 @@ static void test_rom(const char *rom_path, const char *sym_path) {
     CHECK("move names at gMoveNames", rd.move_names == sym(sym_path, "gMoveNames") - 0x08000000);
     CHECK("items at gItems", rd.items == sym(sym_path, "gItems") - 0x08000000);
     CHECK("base stats at gSpeciesInfo", rd.base_stats == sym(sym_path, "gSpeciesInfo") - 0x08000000);
+    CHECK("decorations at gDecorations", rd.decor && rd.decor == sym(sym_path, "gDecorations") - 0x08000000);
+    {
+        char d[18], last[18];
+        romdata_decor_name(&rd, 1, d);
+        romdata_decor_name(&rd, RD_DECOR_MAX, last);
+        CHECK("decoration 1 is the SMALL DESK, 120 the REGIROCK DOLL... read from the ROM",
+              !strcmp(d, "SMALL DESK") && last[0] && last[0] != '#');
+        romdata_decor_name(&rd, 0, d);
+        romdata_decor_name(&rd, RD_DECOR_MAX + 1, last);
+        CHECK("... 0 is none, past the table a number", !strcmp(d, "-") && last[0] == '#');
+    }
     char s[16];
     romdata_species_name(&rd, 277, s);          /* internal 277: Treecko */
     CHECK("species 277 is TREECKO", !strcmp(s, "TREECKO"));

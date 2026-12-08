@@ -566,6 +566,7 @@ static void list_screen(const char *title, const sfield_t *table, int n, int scr
             else if (f->f.kind == FK_ITEM) romdata_item_name(&s_rd, (uint16_t)x, v);
             else if (f->f.kind == FK_SPECIES && !x) { v[0] = '-'; v[1] = 0; }
             else if (f->f.kind == FK_SPECIES) romdata_species_name(&s_rd, (uint16_t)x, v);
+            else if (f->f.kind == FK_DECOR) romdata_decor_name(&s_rd, (uint16_t)x, v);
             else fmt_u(v, x, 1);
             putn(0, 1 + r, on ? PAL_SEL : PAL_TEXT, f->f.name, 16);
             putn(16, 1 + r, on ? PAL_SEL : PAL_FIELD, v, 14);

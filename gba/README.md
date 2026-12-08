@@ -63,8 +63,8 @@ on .NET, and this program is C for a 16 MHz ARM7 with 256 KB of RAM.
        - **Trainer Hill, Blender, words:** the four Trainer Hill best times
          (frames), the Berry Blender's three best RPMs, and the 33 trendy
          words unlocked;
-       - **Decorations:** the 150 slots of the decoration case by category
-         (a decoration's number each);
+       - **Decorations:** the 150 slots of the decoration case by category,
+         each decoration named from the cartridge's own table;
        - **Paintings:** the five contest paintings (species, nickname, OT,
          caption, PID, IDs);
        - **Mystery Gift:** Wonder News (ID, send type, background, title, 10

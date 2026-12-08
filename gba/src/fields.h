@@ -19,6 +19,7 @@ enum {
     FK_MOVE,
     FK_ITEM,
     FK_NATURE,     /* shown by name, not stored (derived from the PID) */
+    FK_DECOR,      /* a decoration's number, shown with the ROM's names */
 };
 
 typedef struct {

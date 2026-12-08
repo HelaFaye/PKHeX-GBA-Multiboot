@@ -254,7 +254,7 @@ void sav3e_decor_table(sfield_t out[DECOR_SLOTS]) {
             if (k + 1 >= 10) *p++ = (char)('0' + (k + 1) / 10);
             *p++ = (char)('0' + (k + 1) % 10);
             *p = 0;
-            out[i] = (sfield_t){ { names[i], (uint16_t)(0x2734 + i), 1, 0, 0, FK_NUM }, SB_LARGE, 0 };
+            out[i] = (sfield_t){ { names[i], (uint16_t)(0x2734 + i), 1, 0, 0, FK_DECOR }, SB_LARGE, 0 };
         }
 }
 
