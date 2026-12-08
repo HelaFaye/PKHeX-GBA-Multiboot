@@ -3,7 +3,7 @@
 The record of the on-GBA save editor's work: what is done, how it was
 checked, what is not verified, and what is next. Newest first. Read
 `README.md` (what the editor is and does) and `AGENTS.md` (how to build and
-test it) with it.
+test it) with it; `BROKER.md` is the file-transfer design.
 
 ## 2026-12-07: the full PKHeX port, under way
 
@@ -95,8 +95,12 @@ PR to kwsch/PKHeX, but only if the owner asks for one.
    after the multiboot image is loaded, through a file-transfer broker
    written in Python on the host side. The editor offers import and export
    only when it finds that broker connected; otherwise they are not shown at
-   all. The broker supports both GBLink and GBAGate. Not started: the broker
-   and its link protocol come first.
+   all. The broker supports both GBLink and GBAGate. **Designed, not built:**
+   `BROKER.md` (2026-12-08). Both adapters reach the GBA through GB-Link's
+   GBA link relay (mode 0x01, read from firmware 2.2.7 and 3.0.0): the
+   Pokémon games' own link layer, 8 halfwords a round, the editor the
+   parent. Next: the editor's link core and protocol with host tests, then
+   the broker, then the end-to-end test on gbagate's simulator and mGBA.
 3. The legality checker's next rules, each with a case PKHeX fails: the
    static encounters and gifts (the warnings above), egg moves on eggs (an
    egg knows every level-up move to level 5), Ruby/Sapphire and
