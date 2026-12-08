@@ -4,7 +4,7 @@
 #   make test ROM=x.gba SYM=x.sym    also against a ROM and pret's symbols
 #   make                             editor.mb (arm-none-eabi-gcc)
 #   make font                        src/font_data.c from tools/font.txt
-CORE := src/g3save.c src/mon.c src/g3text.c src/growth.c src/romdata.c src/edit.c src/fields.c src/sav3.c src/slots.c src/mem.c src/legal.c
+CORE := src/g3save.c src/mon.c src/g3text.c src/growth.c src/romdata.c src/edit.c src/fields.c src/sav3.c src/slots.c src/mem.c src/legal.c src/xfer.c
 HOSTCC ?= cc
 
 .PHONY: all test font clean mgba oracle mgba-oracle fields-oracle sav-oracle legal-oracle legal-judge no-assets
@@ -39,8 +39,12 @@ build/test_fields: test/test_fields.c src/fields.c src/mon.c src/g3text.c src/me
 	$(HOSTCC) -std=gnu11 -O1 -g -Wall -Wextra -fsanitize=address,undefined -o $@ \
 	    test/test_fields.c src/fields.c src/mon.c src/g3text.c src/mem.c
 
-test: build/test_core build/test_flash build/test_fields build/test_legal $(if $(ROM),no-assets)
+build/test_xfer: test/test_xfer.c src/xfer.c src/xfer.h | build
+	$(HOSTCC) -std=gnu11 -O1 -g -Wall -Wextra -fsanitize=address,undefined -o $@ test/test_xfer.c src/xfer.c
+
+test: build/test_core build/test_flash build/test_fields build/test_legal build/test_xfer $(if $(ROM),no-assets)
 	./build/test_core $(if $(ROM),"$(ROM)" "$(SYM)")
+	./build/test_xfer
 	./build/test_flash
 	./build/test_fields
 	mkdir -p build/legal
