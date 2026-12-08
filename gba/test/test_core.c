@@ -324,7 +324,7 @@ static void test_growth(void) {
     /* A worked example: Garchomp's base stats are not Gen 3, so a made-up
      * species with round numbers: base 100 everywhere, level 50, IV 31,
      * EV 252 in Atk; Adamant (+Atk, -SpA). */
-    species_stats_t sp = {{100, 100, 100, 100, 100, 100}, 0};
+    species_stats_t sp = {{100, 100, 100, 100, 100, 100}, 0, {0, 0}};
     uint8_t iv[6] = {31, 31, 31, 31, 31, 31}, ev[6] = {0, 252, 0, 0, 0, 0};
     uint16_t st[6];
     growth_stats(&sp, 1, 50, 3, iv, ev, st);
@@ -476,7 +476,7 @@ static void test_rom(const char *rom_path, const char *sym_path) {
 
 static void test_edits(void) {
     printf("edits\n");
-    species_stats_t sp = {{40, 45, 35, 70, 65, 55}, GROWTH_MEDIUM_SLOW};   /* Treecko's */
+    species_stats_t sp = {{40, 45, 35, 70, 65, 55}, GROWTH_MEDIUM_SLOW, {65, 0}};   /* Treecko's */
     uint8_t raw[100] = {0};
     put32(raw, 1234567);                       /* nature 1234567 % 25 = 17, Quiet: +SpA -Spe */
     put32(raw + 4, 0x0BADF00D);

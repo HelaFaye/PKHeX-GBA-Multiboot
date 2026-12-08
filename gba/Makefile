@@ -4,10 +4,10 @@
 #   make test ROM=x.gba SYM=x.sym    also against a ROM and pret's symbols
 #   make                             editor.mb (arm-none-eabi-gcc)
 #   make font                        src/font_data.c from tools/font.txt
-CORE := src/g3save.c src/mon.c src/g3text.c src/growth.c src/romdata.c src/edit.c src/fields.c src/sav3.c src/slots.c src/mem.c
+CORE := src/g3save.c src/mon.c src/g3text.c src/growth.c src/romdata.c src/edit.c src/fields.c src/sav3.c src/slots.c src/mem.c src/legal.c
 HOSTCC ?= cc
 
-.PHONY: all test font clean mgba oracle mgba-oracle fields-oracle sav-oracle no-assets
+.PHONY: all test font clean mgba oracle mgba-oracle fields-oracle sav-oracle legal-oracle no-assets
 all: build/editor.mb
 
 CROSS ?= arm-none-eabi-
@@ -39,10 +39,22 @@ build/test_fields: test/test_fields.c src/fields.c src/mon.c src/g3text.c src/me
 	$(HOSTCC) -std=gnu11 -O1 -g -Wall -Wextra -fsanitize=address,undefined -o $@ \
 	    test/test_fields.c src/fields.c src/mon.c src/g3text.c src/mem.c
 
-test: build/test_core build/test_flash build/test_fields $(if $(ROM),no-assets)
+test: build/test_core build/test_flash build/test_fields build/test_legal $(if $(ROM),no-assets)
 	./build/test_core $(if $(ROM),"$(ROM)" "$(SYM)")
 	./build/test_flash
 	./build/test_fields
+	mkdir -p build/legal
+	./build/test_legal build/legal
+
+TEST_LEGAL_SRC := test/test_legal.c src/legal.c src/mon.c src/growth.c src/mem.c
+build/test_legal: $(TEST_LEGAL_SRC) src/*.h | build
+	$(HOSTCC) -std=gnu11 -O1 -g -Wall -Wextra -fsanitize=address,undefined -o $@ $(TEST_LEGAL_SRC)
+
+# The legality checker's verdicts, each compared with PKHeX's LegalityAnalysis
+legal-oracle: build/test_legal build/oracle/Oracle.dll
+	rm -rf build/legal && mkdir -p build/legal
+	./build/test_legal build/legal
+	python3 -I test/test_legal.py build/legal dotnet build/oracle/Oracle.dll
 
 TEST_SAV_SRC := test/test_sav.c src/sav3.c src/fields.c src/g3save.c src/g3text.c src/mon.c src/slots.c \
                 src/edit.c src/growth.c src/mem.c

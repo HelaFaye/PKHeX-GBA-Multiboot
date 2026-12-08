@@ -118,6 +118,15 @@ held item on top, then PKHeX's tabs, switched with **L/R**:
 - **The stats** follow every edit, as in PKHeX.
 - **SELECT** shows **All fields**: every field of the record, raw, in one list.
   Nothing is worked out again there.
+- **Legality:** the header says "Rules OK" or how many issues the quick
+  rules find. **START** opens the report, which adds a search for the seed
+  the PID and IVs came from (Method 1, 2 or 4; a fraction of a second). The
+  rules are a subset of PKHeX's legality check, each one tested against
+  PKHeX (`make legal-oracle`): checksum, species, EXP, EVs, empty, repeated
+  or unknown moves, PP and PP Ups, a second ability the species lacks, ball,
+  game, language, met level, held item, contest ribbon counts, Pokérus. The
+  checker does not know encounters, so PKHeX can still fail a Pokémon it
+  passes; the report says so.
 - **B** keeps the edits and goes back.
 
 Anything can be edited, as in PKHeX: eggs, Japanese Pokémon's names, items

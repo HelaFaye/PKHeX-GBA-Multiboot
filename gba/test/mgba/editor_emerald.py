@@ -249,6 +249,16 @@ def main(rom, mb_path, out):
     key(e, A)                                    # the lead
     check('the editor, Main tab', status(e)['screen'] == 3 and status(e)['etab'] == 0)
     e.shot(os.path.join(out, '3-before.png'))
+    key(e, START)                                # the legality report, before any edit
+    for _ in range(120):                         # the PID/IV seed search: let it finish
+        e.run(5)
+        if status(e)['screen'] == 22:
+            break
+    st = status(e)
+    check('START: the legality report (%d found)' % st['erow'], st['screen'] == 22)
+    e.shot(os.path.join(out, '3a-legality.png'))
+    key(e, B)
+    check('... and back to the editor', status(e)['screen'] == 3)
     # Main tab rows: Level, Species, Nickname, EXP, Held item, ...
     key(e, RIGHT, 10)                            # Level + 10
     key(e, DOWN, 2)                              # Nickname

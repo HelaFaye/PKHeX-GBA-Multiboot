@@ -16,7 +16,7 @@ int growth_level(int rate, uint32_t exp);
 
 /* A species' base stats, in the games' order (HP, Atk, Def, Speed, SpA,
  * SpD), and its growth rate. */
-typedef struct { uint8_t base[6]; uint8_t growth; } species_stats_t;
+typedef struct { uint8_t base[6]; uint8_t growth; uint8_t abilities[2]; } species_stats_t;   /* abilities: 0 none */
 
 /* Stats for a level: out[0] max HP, then Atk, Def, Speed, SpA, SpD. */
 void growth_stats(const species_stats_t *sp, uint16_t species, int level, int nature,

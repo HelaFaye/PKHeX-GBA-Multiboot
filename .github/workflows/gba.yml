@@ -24,6 +24,8 @@ jobs:
         run: make -C gba fields-oracle
       - name: The trainer and bag editors on a PKHeX-made Emerald save, read back by PKHeX
         run: make -C gba sav-oracle
+      - name: The legality checker's verdicts, compared with PKHeX's LegalityAnalysis
+        run: make -C gba legal-oracle
       - uses: actions/upload-artifact@v4
         with:
           name: editor.mb

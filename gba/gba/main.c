@@ -18,6 +18,7 @@
 #include "../src/fields.h"
 #include "../src/g3save.h"
 #include "../src/g3text.h"
+#include "../src/legal.h"
 #include "../src/mem.h"
 #include "../src/romdata.h"
 #include "../src/sav3.h"
@@ -56,7 +57,7 @@ static int s_dirty;
 
 enum { SCR_MON = 3, SCR_NAME, SCR_CONFIRM, SCR_ERROR, SCR_FIELDS, SCR_HOME, SCR_TRAINER, SCR_BAG,
        SCR_DEX, SCR_BOXES, SCR_EVENTS, SCR_MISC, SCR_DAYCARE, SCR_BLOCKS, SCR_MAIL, SCR_FRONTIER, SCR_SLOTMENU,
-       SCR_HOF, SCR_MISCMENU };
+       SCR_HOF, SCR_MISCMENU, SCR_LEGAL };
 
 static char buf[32];
 
@@ -362,6 +363,8 @@ static const char *row_warning(mon_t *m, int r, int have_stats) {
     return 0;
 }
 
+static legal_env_t legal_env(int pidiv);
+
 static void draw_editor(mon_t *m, int party, int tab, int row, int top) {
     char nm[12], sp[12];
     header(party ? "Party Pokemon" : "Box Pokemon");
@@ -375,6 +378,18 @@ static void draw_editor(mon_t *m, int party, int tab, int row, int top) {
     put(8, 3, PAL_TEXT, buf);
     if (mon_shiny(m)) put(12, 3, PAL_WARN, "Shiny");
     put(17, 1, PAL_DIM, nature_names[mon_nature(m)]);
+    {   /* the quick rules each time it is drawn; START for all of them */
+        legal_issue_t is[16];
+        const legal_env_t e = legal_env(0);
+        const int n = legal_check(m, &e, is, 16);
+        if (!n) put(17, 2, PAL_GOOD, "Rules OK (ST)");
+        else {
+            fmt_u(buf, (uint32_t)n, 1);
+            put(17, 2, PAL_WARN, "!");
+            put(19, 2, PAL_WARN, buf);
+            put(n < 10 ? 21 : 22, 2, PAL_WARN, n == 1 ? "issue" : "issues");
+        }
+    }
     if (mon_item(m)) show_item_icon(1, 208, 8, mon_item(m));
     /* the tab strip */
     static const uint8_t tab_w[5] = {5, 4, 6, 6, 9};   /* 30 cells in all */
@@ -395,6 +410,43 @@ static void draw_editor(mon_t *m, int party, int tab, int row, int top) {
         putn(0, y, sel ? PAL_SEL : PAL_TEXT, label, 13);
         putn(13, y, sel ? PAL_SEL : (r <= R_STAT0 ? PAL_TEXT : PAL_FIELD), v, 17);
     }
+}
+
+/* The legality checker's view of the cartridge: a table not found is a rule not checked. */
+static int env_stats_l(void *c, uint16_t sp, species_stats_t *o) { (void)c; return romdata_species_stats(&s_rd, sp, o); }
+static uint8_t env_pp_l(void *c, uint16_t mv) { (void)c; return romdata_move_pp(&s_rd, mv); }
+static int env_hold_l(void *c, uint16_t it) { (void)c; return romdata_item_holdable(&s_rd, it); }
+static legal_env_t legal_env(int pidiv) {
+    legal_env_t e = {s_rd.base_stats ? env_stats_l : 0, s_rd.moves ? env_pp_l : 0, s_rd.items ? env_hold_l : 0, 0, pidiv};
+    return e;
+}
+
+/* What the checker finds, as PKHeX's legality report: every rule it knows. */
+static void legal_screen(const mon_t *m) {
+    header("Legality");
+    put(0, 1, PAL_DIM, "Searching the PID/IV seed...");
+    vsync();
+    legal_issue_t is[16];
+    const legal_env_t e = legal_env(1);
+    const int n = legal_check(m, &e, is, 16);
+    header("Legality");
+    g_status.screen = SCR_LEGAL;
+    g_status.erow = (uint32_t)n;
+    if (!n) {
+        put(1, 2, PAL_GOOD, "Nothing found.");
+        put(1, 4, PAL_DIM, "These rules are some of");
+        put(1, 5, PAL_DIM, "PKHeX's: it knows the");
+        put(1, 6, PAL_DIM, "encounters too, and may");
+        put(1, 7, PAL_DIM, "find more.");
+    }
+    for (int k = 0; k < n && k < 16; k++) {
+        const int w = legal_is_warning(is[k].code);
+        put(0, 1 + k, w ? PAL_DIM : PAL_WARN, w ? "?" : "!");
+        putn(2, 1 + k, w ? PAL_DIM : PAL_WARN, legal_text(is[k].code), 28);
+        if (is[k].arg) { fmt_u(buf, is[k].arg, 1); put(29, 1 + k, PAL_DIM, buf); }
+    }
+    footer("B: back");
+    while (!(wait_key() & (KEY_A | KEY_B))) {}
 }
 
 /* Show and edit one Pokemon; src is its record in the save buffer. */
@@ -421,6 +473,7 @@ static void mon_screen(uint8_t *src, int party) {
                                                          : "<>:1 A+<>:10 LR:tab SEL:all");
         const int k = wait_key();
         if (k & KEY_B) break;
+        if (k & KEY_START) { legal_screen(&m); continue; }
         if (k & KEY_R) { tab = (tab + 1) % 5; row = top = 0; continue; }
         if (k & KEY_L) { tab = (tab + 4) % 5; row = top = 0; continue; }
         if (k & KEY_UP) row = (row + n - 1) % n;

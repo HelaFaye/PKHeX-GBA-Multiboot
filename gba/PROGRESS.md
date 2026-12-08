@@ -27,6 +27,7 @@ proposed upstream.
 | 34b7f4a | `test/no_assets.py`: no sprite of the ROM's may be packed into the image (sprites are read from the cartridge at run time) |
 | 3355f60 | mail (16), the swarm, gift ribbons; the Mailbox screen |
 | 3bfcb72 | the Battle Frontier: all 66 records (PKHeX's offset rules) and the 14 symbols; its screen |
+| (next commit) | the legality checker (`src/legal.c`): 19 rules, each failed by PKHeX too (`make legal-oracle`, in CI); the editor's header and START report. The oracle's record checksum is now `PK3.ChecksumValid` (`PK3.Valid` is always true, so the earlier record-checksum checks tested nothing; they pass with the real one) |
 | 7de810f | decoration names read from the cartridge (`romdata`: pret's gDecorations, found by its first two entries) |
 | ef54dec | Mystery Gift: Wonder News, the Wonder Card, its stats, the record-mixing gift (pret's fields; PKHeX's checksums, set again only for an edited structure); the name editor takes 40-letter lines |
 | 7dc664c | Misc becomes a list: game stats (52, keyed), Trainer Hill times, Blender RPMs, trendy words, decorations (150), paintings (5); `sav3_set_key` now re-keys the 64 game stats as the game does (before, a new key would have changed them) |
@@ -44,11 +45,12 @@ mGBA built by gbagate's harness:
 
 | command | result |
 |---|---|
-| `make -C gba test` | test_core 89 checks, test_flash 102, test_fields 164: all pass |
+| `make -C gba test` | test_core 89 checks, test_flash 102, test_fields 164, test_legal 27: all pass |
 | `make -C gba test ROM=<Emerald> SYM=<pokeemerald.sym>` | test_core 122 checks: all pass (ROM tables, icons, National Dex table, experience tables) |
 | `make -C gba fields-oracle` | 83 PK3 fields read by PKHeX as set |
+| `make -C gba legal-oracle` | 23 records: a wild Zigzagoon built as Emerald makes one (Method 1) is legal to PKHeX and to the checker; each of 22 copies broken one way is failed by both |
 | `make -C gba sav-oracle` | 42 values (with 7 slot-operation checks: stats equal PKHeX's own calculation, HP, mail, PP) and 6 pouches: trainer, dex, boxes, events, roamer, clock, daycare, Pokéblocks, swarm, gift ribbons, mail, all 66 Frontier records and 14 symbols, three Hall of Fame members (in both sectors), the 52 game stats (set, then a new key and back), Trainer Hill, Blender, trendy words, decorations, a painting and the four Mystery Gift structures (PKHeX finds each checksum good) read by PKHeX as set, every checksum good |
-| `make -C gba no-assets ROM=... SYM=...` | 10759 pieces of the ROM's artwork; none in the 48132-byte image (a planted icon is caught) |
+| `make -C gba no-assets ROM=... SYM=...` | 10759 pieces of the ROM's artwork; none in the 51120-byte image (a planted icon is caught) |
 | `make -C gba mgba-oracle ROM=<Emerald> GBAGATE=<gbagate>` | all checks pass: Emerald writes a save; the editor makes every kind of edit above by key presses and writes it; the flash is checked by the test's own reader (every other byte unchanged) and by PKHeX; a fresh Emerald continues from it with the edits. The Misc steps edit Steps (through the key), a trendy word, Desk 1, a painting's caption, the Wonder Card's wins and two letters of the Wonder News title (past the 20-letter window); PKHeX finds both Mystery Gift checksums good; the Hall of Fame step edits team 1's first member: sector 28 is rebuilt (checksum, signature), its other data and sectors 29–31 unchanged, PKHeX reads it and finds every checksum good |
 | CI (`.github/workflows/gba.yml`) | success on 1d5b6db, 4417791, 774b8fb, 3f6abd8, a180b19, 279d0a3 (run 47922509700), 1eba204 (run 47922663382); ffc14c9, 3a489de (the Hall of Fame); later heads: see the Actions tab |
 
@@ -74,8 +76,10 @@ PR to kwsch/PKHeX, but only if the owner asks for one.
   no ROM here. Trainer info, the bag and the event flags have Emerald's
   layout only, and say so on other games.
 - **The editor and PKHeX:** where they agree, it is checked only through the
-  oracle for the fields listed. Legality is reported by PKHeX in the oracle's
-  output, but the editor has no checker of its own yet.
+  oracle for the fields listed. The legality checker covers 19 of PKHeX's
+  rules and no encounters: the six Pokémon the mGBA test's script gives are
+  failed by PKHeX (no encounter matches where they were given) and pass the
+  checker, as expected.
 
 ### Next, in order
 
@@ -91,7 +95,9 @@ PR to kwsch/PKHeX, but only if the owner asks for one.
    only when it finds that broker connected; otherwise they are not shown at
    all. The broker supports both GBLink and GBAGate. Not started: the broker
    and its link protocol come first.
-3. A legality checker: PID/IV methods, EVs, moves.
+3. The legality checker's next rules, each with a case PKHeX fails: the
+   level-up and TM learnsets (from the cartridge), encounter tables, egg
+   rules. It runs on the GBA and needs nothing over the link.
 4. Planned, not to start yet: secret bases (with controls made for the GBA),
    and planted berries.
 5. Ruby/Sapphire and FireRed/LeafGreen layouts, when saves to test them on

@@ -3,8 +3,8 @@
 using System.Text.Json;
 using PKHeX.Core;
 
-if (args.Length < 2 || args.Length > 3 || (args[0] != "dump" && args[0] != "pk3" && args[0] != "blank-e")) {
-    Console.Error.WriteLine("oracle dump <file.sav> [E] | oracle pk3 <file.pk3> | oracle blank-e <out.sav>");
+if (args.Length < 2 || (args[0] != "legal" && args.Length > 3) || (args[0] != "dump" && args[0] != "pk3" && args[0] != "blank-e" && args[0] != "legal")) {
+    Console.Error.WriteLine("oracle dump <file.sav> [E] | oracle pk3 <file.pk3> | oracle blank-e <out.sav> | oracle legal <file.pk3>...");
     return 2;
 }
 if (args[0] == "blank-e") {
@@ -27,6 +27,21 @@ if (args[0] == "blank-e") {
     blank.SID16 = 54321;
     blank.Money = 3000;
     File.WriteAllBytes(args[1], blank.Write().ToArray());
+    return 0;
+}
+if (args[0] == "legal") {
+    // PKHeX's legality verdict on each record (encrypted, as a save holds it): valid,
+    // and every failing check as "Identifier:Code", with its report for a reader
+    var verdicts = args.Skip(1).Select(path => {
+        var raw = File.ReadAllBytes(path);
+        PokeCrypto.Decrypt3(raw);
+        var la = new LegalityAnalysis(new PK3(raw));
+        var bad = la.Results.Where(r => !r.Valid).Select(r => $"{r.Identifier}:{r.Result}").ToList();
+        for (int i = 0; i < la.Info.Moves.Length; i++)
+            if (!la.Info.Moves[i].Valid) bad.Add($"Move{i + 1}:{la.Info.Moves[i].Info.Method}");
+        return new { file = Path.GetFileName(path), valid = la.Valid, checksum_ok = new PK3(raw).ChecksumValid, issues = bad, report = la.Report() };
+    }).ToArray();
+    Console.WriteLine(JsonSerializer.Serialize(verdicts));
     return 0;
 }
 if (args[0] == "pk3") {
@@ -57,7 +72,7 @@ static object Mon(PK3 p) => new {
     contest = new int[] { p.ContestCool, p.ContestBeauty, p.ContestCute, p.ContestSmart, p.ContestTough, p.ContestSheen },
     ribbon_count = p.RibbonCount, shiny = p.IsShiny,
     stats = new[] { p.Stat_HPMax, p.Stat_ATK, p.Stat_DEF, p.Stat_SPE, p.Stat_SPA, p.Stat_SPD }, hp = p.Stat_HPCurrent,
-    checksum_ok = p.Valid, legal = new LegalityAnalysis(p).Valid,
+    checksum_ok = p.ChecksumValid, legal = new LegalityAnalysis(p).Valid,
     // byte arrays would be written as base64: every array here is int
     // the rest of the record, for the field table's test
     tid_raw = p.TID16, sid_raw = p.SID16, flag_bad_egg = p.FlagIsBadEgg, flag_has_species = p.FlagHasSpecies,
@@ -102,7 +117,7 @@ var json = new {
             var raw = e.GetDaycareSlot(i).Span[..80].ToArray();
             PokeCrypto.Decrypt3(raw);
             var pk = new PK3(raw);
-            return new { species = pk.Species, nickname = pk.Nickname, exp = pk.EXP, checksum_ok = pk.Valid };
+            return new { species = pk.Species, nickname = pk.Nickname, exp = pk.EXP, checksum_ok = pk.ChecksumValid };
         }).ToArray(),
         pokeblocks = Enumerable.Range(0, 40).Select(i => e.LargeBlock.PokeBlocks.Blocks[i])
             .Select(b => new int[] { (int)b.Color, b.Spicy, b.Dry, b.Sweet, b.Bitter, b.Sour, b.Feel }).ToArray(),

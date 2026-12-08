@@ -162,6 +162,8 @@ int romdata_species_stats(const romdata_t *rd, uint16_t species, species_stats_t
     const uint8_t *p = rd->rom + rd->base_stats + species * 28;
     for (int k = 0; k < 6; k++) out->base[k] = p[k];
     out->growth = p[19];
+    out->abilities[0] = p[22];
+    out->abilities[1] = p[23];
     return 1;
 }
 

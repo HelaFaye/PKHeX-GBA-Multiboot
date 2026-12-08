@@ -20,6 +20,12 @@ handoff: update it at the end of each session that advances the editor).
 - `make -C gba fields-oracle`, `make -C gba sav-oracle`: PKHeX.Core itself
   (`test/oracle`, .NET 10) reads what the editor's core wrote. No ROM is
   needed; CI runs both.
+- `make -C gba legal-oracle`: the legality checker (`src/legal.c`) on a
+  Pokémon made as the game makes one and on copies broken one way each;
+  PKHeX's `LegalityAnalysis` judges the same files. CI runs it.
+  - A rule is added only with a case that PKHeX also fails.
+  - In the oracle, a record's checksum is `PK3.ChecksumValid`: PKHeX's
+    `PK3.Valid` is always true.
 - `make -C gba mgba-oracle ROM=<emerald.gba> GBAGATE=<gbagate checkout>`:
   - the exact multiboot image runs in mGBA on a save Emerald writes itself;
   - the edits are made by key presses;
