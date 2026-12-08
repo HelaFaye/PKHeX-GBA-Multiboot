@@ -74,6 +74,11 @@ on .NET, and this program is C for a 16 MHz ARM7 with 256 KB of RAM.
          follow pret's layout. A structure's checksum is set again only if
          you edited it. Western saves only for now. Lines of 40 letters
          scroll in the name editor;
+       - **e-Reader berry:** every byte of pret's `EnigmaBerry` (name,
+         firmness, size, yields, growth hours, flavours, the 18 item-effect
+         bytes, hold effect; the description pointers raw). Its checksum is
+         set again if you edited anything else; Emerald uses the berry only
+         if that checksum holds and the growth hours and max yield are not 0;
        - and the roamer (species, level, HP, PID, IVs, status, contest
        stats, active), the clock's start and running time, the daycare's
        experience counts and egg seed, the swarm (species, map, level, moves,

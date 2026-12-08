@@ -163,6 +163,7 @@ var json = new {
             raw = e.LargeBlock.GetWonderCardExtra(e.Japanese).Data.ToArray().Select(b => (int)b).ToArray() },
         mixing_gift = new { ok = e.LargeBlock.RecordMixingGift.IsChecksumValid(), max = (int)e.LargeBlock.RecordMixingGift.Max,
             count = (int)e.LargeBlock.RecordMixingGift.Count, item = (int)e.LargeBlock.RecordMixingGift.Item },
+        eberry = new { name = e.EBerryName, enigma = e.IsEBerryEngima, raw = e.LargeBlock.EReaderBerry.ToArray().Select(b => (int)b).ToArray() },
         records = Enumerable.Range(0, 64).Select(i => (long)e.GetRecord(i)).ToArray(),
         trainer_hill = Enumerable.Range(0, 4).Select(i => (long)e.LargeBlock.GetTrainerHillRecord((TrainerHillMode3E)i)).ToArray(),
         blender_rpm = Enumerable.Range(0, 3).Select(i => (int)e.LargeBlock.GetBerryBlenderRPMRecord(i)).ToArray(),

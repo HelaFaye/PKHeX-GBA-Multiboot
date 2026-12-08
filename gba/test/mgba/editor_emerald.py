@@ -72,6 +72,25 @@ void entry(void) {
 }
 '''
 
+# Emerald's own judgement of the e-Reader berry (pret's IsEnigmaBerryValid:
+# its checksum, stage duration and max yield)
+BERRY = '''
+typedef int (*valid_fn)(void);
+void entry(void) {
+    *(volatile unsigned *)RESULT = ((valid_fn)(SYM_IsEnigmaBerryValid | 1))();
+    *(volatile unsigned *)(SYM_gMain + 4) = SYM_CB2_Overworld | 1;
+}
+'''
+
+
+def berry_valid(e):
+    res = FREE + 0x700
+    e.w32(res, 0xFF)
+    e.call_once(BERRY, defines={'RESULT': hex(res)})
+    e.run(5)
+    return e.r32(res)
+
+
 # Emerald stopped for good; then a jump to the multiboot entry (ARM, 0x020000C0)
 MONITOR = '''
 typedef void (*fn)(void);
@@ -200,6 +219,8 @@ def main(rom, mb_path, out):
     e.run(30)
     check('the game gave eight Pokemon (party %d)' % e.r8(e.sym['gPlayerPartyCount']),
           e.r8(e.sym['gPlayerPartyCount']) == 6)
+    check('Emerald: a new game\'s e-Reader berry is not valid (IsEnigmaBerryValid: %d)' % berry_valid(e),
+          berry_valid(e) == 0)
     res = FREE + 0x700
     e.w32(res, 0xFF)
     e.call_once(SAVE, defines={'RESULT': hex(res)})
@@ -430,6 +451,14 @@ def main(rom, mb_path, out):
     key(e, A)                                    # done
     key(e, B)
     key(e, B)
+    key(e, DOWN)                                 # e-Reader berry
+    key(e, A)
+    key(e, DOWN, 3)                              # Max yield
+    key(e, RIGHT, 3)                             # + 3
+    key(e, DOWN, 4)                              # Stage duration
+    key(e, RIGHT, 5)                             # + 5: its checksum set again
+    e.shot(os.path.join(out, '5f6-eberry.png'))
+    key(e, B)
     key(e, B)
     key(e, DOWN)                                 # Daycare
     key(e, A)
@@ -551,6 +580,8 @@ def main(rom, mb_path, out):
               (0xF80 + 0x2734, 1), (0xF80 + 0x2F90 + 0xA, 1),                   # Desk 1; painting 1 caption
               (0xF80 + 0x353C, 2), (0xF80 + 0x3540, 2),                         # card stats: checksum, wins
               (0xF80 + 0x322C, 2), (0xF80 + 0x322C + 8, 1), (0xF80 + 0x322C + 8 + 25, 1),   # news: checksum, title
+              (0xF80 + 0x31F8 + 0xA, 1), (0xF80 + 0x31F8 + 0x14, 1),          # e-Reader berry: max yield,
+              (0xF80 + 0x31F8 + 0x30, 4),                                       # stage duration, checksum
               (0xCDC + 4, 2),                                                   # Tower Single Lv50 streak
               (BOX0, 80), (BOX0 + 5 * 80, 80), (BOX0 + 6 * 80, 80)]             # box 1: slots 1, 6, 7
     s0, s1, s5, s6 = (data1[BOX0 + k * 80:BOX0 + (k + 1) * 80] for k in (0, 1, 5, 6))
@@ -569,6 +600,11 @@ def main(rom, mb_path, out):
     n0, n1 = (d[0xF80 + 0x322C + 8:0xF80 + 0x322C + 48] for d in (data0, data1))
     check('Mystery Gift: the news title\'s letters 1 and 26 changed, no other (%s)' % n1.hex(),
           [k for k in range(40) if n0[k] != n1[k]] == [0, 25])
+    eb0, eb1 = (d[0xF80 + 0x31F8:0xF80 + 0x31F8 + 0x34] for d in (data0, data1))
+    check('e-Reader berry: max yield + 3, stage duration + 5 (%d, %d -> %d, %d)' % (eb0[0xA], eb0[0x14], eb1[0xA], eb1[0x14]),
+          eb1[0xA] == (eb0[0xA] + 3) & 0xFF and eb1[0x14] == (eb0[0x14] + 5) & 0xFF)
+    check('e-Reader berry: the checksum is the sum of the other bytes (%s)' % eb1[0x30:].hex(),
+          struct.unpack('<I', eb1[0x30:0x34])[0] == sum(eb1[:0x30]))
     check('Paintings: painting 1 caption + 1', data1[0xF80 + 0x2F9A] == (data0[0xF80 + 0x2F9A] + 1) & 0xFF)
     w0, w1 = (struct.unpack('<H', d[0xF80 + 0x2BE0:0xF80 + 0x2BE2])[0] for d in (data0, data1))
     check('Mailbox: party mail 1, word 1 + 1 (%#x -> %#x)' % (w0, w1), w1 == (w0 + 1) & 0xFFFF)
@@ -625,6 +661,7 @@ def main(rom, mb_path, out):
           lead['friendship'] == p1['friendship'] and lead['ball'] == p1['ball'] and lead['ribbons'] == p1['ribbons'])
     egg = mon(g.read(g.sym['gPlayerParty'] + 500, 100))
     check('Emerald\'s party in RAM: the egg, holding item 4', egg['ok'] and egg['item'] == 4 and egg['species'] == egg1['species'])
+    check('Emerald accepts the edited e-Reader berry (IsEnigmaBerryValid: %d)' % berry_valid(g), berry_valid(g) == 1)
     g.call_once(RECALC)
     g.run(5)
     game = mon(g.read(g.sym['gPlayerParty'], 100))

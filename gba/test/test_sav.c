@@ -270,6 +270,32 @@ int main(int argc, char **argv) {
         for (int g = 0; g < GIFTS; g++) ok &= sav3_gift_ok(&s, &sav3e_gifts[g]);
         CHECK("... and their checksums good by our own reckoning", ok);
     }
+    /* the e-Reader berry: a name and numbers; its checksum (Emerald's byte sum) */
+    {
+        const struct { const char *name; uint32_t v; const char *text; } ev[] = {
+            {"Name", 0, "ABCDEF"}, {"Firmness", 3, 0}, {"Size (mm)", 1234, 0}, {"Max yield", 6, 0}, {"Min yield", 2, 0},
+            {"Stage hours", 18, 0}, {"Sour", 40, 0}, {"Smoothness", 20, 0}, {"Item effect 18", 7, 0},
+            {"Hold effect", 1, 0}, {"Hold effect arg", 50, 0},
+        };
+        int found = 0;
+        for (unsigned k = 0; k < sizeof ev / sizeof ev[0]; k++)
+            for (int j = 0; j < sav3e_eberry_count; j++) {
+                if (strcmp(sav3e_eberry[j].f.name, ev[k].name)) continue;
+                sfield_t f = sav3_at(&sav3e_eberry[j], EBERRY_OFF);
+                found++;
+                if (!ev[k].text) { sav3_set(&s, &f, ev[k].v); continue; }
+                uint8_t *p = sav3_block(&s, &f) + f.f.off;
+                memset(p, 0xFF, f.f.size);
+                for (int c = 0; ev[k].text[c]; c++) p[c] = g3_from_font((uint8_t)ev[k].text[c]);
+            }
+        CHECK("every e-Reader berry field named", found == (int)(sizeof ev / sizeof ev[0]));
+        CHECK("... its checksum wrong before it is set", !sav3_eberry_ok(&s));
+        sav3_eberry_fix(&s);
+        CHECK("... and good after", sav3_eberry_ok(&s));
+        g3_sb1(&s)[EBERRY_OFF + 0x15] ^= 1;
+        CHECK("... and wrong again with one byte changed", !sav3_eberry_ok(&s));
+        g3_sb1(&s)[EBERRY_OFF + 0x15] ^= 1;
+    }
     /* Hall of Fame entry 42 (sector 29): two members; entry 1 member 6 (sector 28) */
     static uint8_t hof[G3_HOF_SIZE];
     s.hof = hof;

@@ -303,6 +303,41 @@ void sav3_gift_fix(g3_save_t *s, const sav3_gift_t *g) {
     p[1] = (uint8_t)(c >> 8);
 }
 
+/* The e-Reader berry: pret's struct EnigmaBerry (Berry2, then the item
+ * effect, the hold effect and the checksum). */
+#define E(name, off, size, kind) { { name, off, size, 0, 0, kind }, SB_LARGE, 0 }
+#define EFX(n) E("Item effect " #n, 0x1B + n, 1, FK_NUM)
+const sfield_t sav3e_eberry[] = {
+    E("Name", 0x00, 7, FK_TEXT), E("Firmness", 0x07, 1, FK_NUM), E("Size (mm)", 0x08, 2, FK_NUM),
+    E("Max yield", 0x0A, 1, FK_NUM), E("Min yield", 0x0B, 1, FK_NUM),
+    E("Desc. 1 pointer", 0x0C, 4, FK_HEX), E("Desc. 2 pointer", 0x10, 4, FK_HEX),
+    E("Stage hours", 0x14, 1, FK_NUM), E("Spicy", 0x15, 1, FK_NUM), E("Dry", 0x16, 1, FK_NUM),
+    E("Sweet", 0x17, 1, FK_NUM), E("Bitter", 0x18, 1, FK_NUM), E("Sour", 0x19, 1, FK_NUM),
+    E("Smoothness", 0x1A, 1, FK_NUM),
+    EFX(1), EFX(2), EFX(3), EFX(4), EFX(5), EFX(6), EFX(7), EFX(8), EFX(9),
+    EFX(10), EFX(11), EFX(12), EFX(13), EFX(14), EFX(15), EFX(16), EFX(17), EFX(18),
+    E("Hold effect", 0x2E, 1, FK_NUM), E("Hold effect arg", 0x2F, 1, FK_NUM),
+    E("Checksum", 0x30, 4, FK_HEX),
+};
+const int sav3e_eberry_count = sizeof sav3e_eberry / sizeof sav3e_eberry[0];
+
+static uint32_t eberry_sum(const uint8_t *p) {
+    uint32_t c = 0;
+    for (int i = 0; i < EBERRY_SIZE - 4; i++) c += p[i];
+    return c;
+}
+
+int sav3_eberry_ok(g3_save_t *s) {
+    const uint8_t *p = g3_sb1(s) + EBERRY_OFF;
+    return (uint32_t)(p[0x30] | p[0x31] << 8 | p[0x32] << 16 | (uint32_t)p[0x33] << 24) == eberry_sum(p);
+}
+
+void sav3_eberry_fix(g3_save_t *s) {
+    uint8_t *p = g3_sb1(s) + EBERRY_OFF;
+    const uint32_t c = eberry_sum(p);
+    for (int i = 0; i < 4; i++) p[0x30 + i] = (uint8_t)(c >> (8 * i));
+}
+
 #define G(name, off, size, kind) { { name, off, size, 0, 0, kind }, SB_LARGE, 0 }
 #define GB(name, off, shift, bits) { { name, off, 1, shift, bits, FK_NUM }, SB_LARGE, 0 }
 static const sfield_t news_fields[] = {

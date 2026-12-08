@@ -103,6 +103,18 @@ extern const sfield_t *const sav3e_gift_fields[GIFTS];   /* offsets from the str
 extern const int sav3e_gift_field_count[GIFTS];
 int sav3_gift_ok(g3_save_t *s, const sav3_gift_t *g);
 void sav3_gift_fix(g3_save_t *s, const sav3_gift_t *g);
+/* The e-Reader berry (EnigmaBerry, pret's include/global.berry.h): 0x34 bytes
+ * at SaveBlock1 + 0x31F8 (PKHeX's SaveBlock3LargeE). Its last u32 is the sum
+ * of the bytes before it (pret's GetEnigmaBerryChecksum); the game uses the
+ * berry only if that holds and its stage duration and max yield are not 0.
+ * The fields are from its own start; sav3_eberry_fix sets the checksum, and
+ * the editor calls it only if the berry was edited. */
+#define EBERRY_OFF 0x31F8
+#define EBERRY_SIZE 0x34
+extern const sfield_t sav3e_eberry[];
+extern const int sav3e_eberry_count;
+int sav3_eberry_ok(g3_save_t *s);
+void sav3_eberry_fix(g3_save_t *s);
 /* A Hall of Fame team member (HallFame3PKM), from its own start in s->hof:
  * g3_hof_member's offset. The species is internal, in 9 bits, under the
  * level's 7. */

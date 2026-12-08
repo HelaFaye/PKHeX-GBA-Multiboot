@@ -76,6 +76,15 @@ def main(path, oracle):
             ([wx['ok'], wx['wins'], wx['losses'], wx['trades'], u(wx['raw'], 0xC + 26, 2)], [True, 11, 22, 33, 0xBEEF]),
         'record-mixing gift: PKHeX checksum, max, count, item': ([mg['ok'], mg['max'], mg['count'], mg['item']], [True, 5, 3, 13]),
     })
+    eb = e['eberry']['raw']
+    want.update({
+        # PKHeX reads only the name; the rest from its bytes (pret's struct EnigmaBerry)
+        'e-reader berry: PKHeX name, not Enigma': ([e['eberry']['name'], e['eberry']['enigma']], ['ABCDEF', False]),
+        'e-reader berry: firmness, size, yields, hours, sour, smoothness, effect 18, hold effect, arg':
+            ([eb[7], u(eb, 8, 2), eb[0xA], eb[0xB], eb[0x14], eb[0x19], eb[0x1A], eb[0x2D], eb[0x2E], eb[0x2F]],
+             [3, 1234, 6, 2, 18, 40, 20, 7, 1, 50]),
+        'e-reader berry: checksum = the sum of the other bytes': (u(eb, 0x30, 4), sum(eb[:0x30])),
+    })
     rec = e['records']
     want.update({
         'game stats 0..51 (a new key on the way)': (rec[:52], [1000 + k for k in range(52)]),

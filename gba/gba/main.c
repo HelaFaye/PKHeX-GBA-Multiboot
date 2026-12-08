@@ -744,6 +744,16 @@ static void gifts_screen(void) {
     }
 }
 
+/* The e-Reader berry: its checksum is set again only if it was edited. The
+ * checksum field itself can be edited too; an edit there is kept as made. */
+static void eberry_screen(void) {
+    static uint8_t before[EBERRY_SIZE];
+    uint8_t *at = g3_sb1(&s_save) + EBERRY_OFF;
+    mem_copy(before, at, EBERRY_SIZE);
+    list_screen("e-Reader berry", sav3e_eberry, sav3e_eberry_count, SCR_MISC, EBERRY_OFF);
+    if (!mem_equal(before, at, EBERRY_SIZE - 4)) sav3_eberry_fix(&s_save);
+}
+
 static void paintings_screen(void) {
     static const char *const items[PAINTINGS] = {"Painting 1 (Cool)", "Painting 2 (Beauty)", "Painting 3 (Cute)",
                                                  "Painting 4 (Smart)", "Painting 5 (Tough)"};
@@ -753,21 +763,23 @@ static void paintings_screen(void) {
 }
 
 /* PKHeX's Misc editors: roamer, clock, swarm and gift ribbons; the game
- * stats; Trainer Hill, the Blender and trendy words; decorations; paintings. */
+ * stats; Trainer Hill, the Blender and trendy words; decorations; paintings;
+ * Mystery Gift; the e-Reader berry. */
 static void misc_screen(void) {
     static const char *const items[] = {"Roamer, clock, swarm", "Records (game stats)",
                                         "Trainer Hill, Blender, words", "Decorations", "Paintings",
-                                        "Mystery Gift"};
+                                        "Mystery Gift", "e-Reader berry"};
     static sfield_t deco[DECOR_SLOTS];
     if (!deco[0].f.name) sav3e_decor_table(deco);
     int sel = 0, k;
-    while ((k = choose("Misc", items, 6, SCR_MISCMENU, &sel)) >= 0) {
+    while ((k = choose("Misc", items, 7, SCR_MISCMENU, &sel)) >= 0) {
         if (k == 0) list_screen("Misc", sav3e_misc, sav3e_misc_count, SCR_MISC, 0);
         if (k == 1) list_screen("Records", sav3e_records, sav3e_records_count, SCR_MISC, 0);
         if (k == 2) list_screen("Trainer Hill etc.", sav3e_hill, sav3e_hill_count, SCR_MISC, 0);
         if (k == 3) list_screen("Decorations", deco, DECOR_SLOTS, SCR_MISC, 0);
         if (k == 4) paintings_screen();
         if (k == 5) gifts_screen();
+        if (k == 6) eberry_screen();
     }
 }
 
