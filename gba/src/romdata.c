@@ -77,12 +77,13 @@ SCAN int romdata_find(romdata_t *rd, const uint8_t *rom, uint32_t size) {
     rd->national = 0;
     rd->decor = 0;
     rd->lvlup = rd->tmhm = rd->tm_moves = rd->tutor_moves = rd->tutor_learn = rd->egg_moves = rd->evos = 0;
+    rd->wild = rd->map_groups = 0;
     const uint32_t w_names = rd32(q10), w_decor = rd32(small_desk) << 8, w_stats = rd32(bulba_stats),
                    w_moves = rd32(pound_move), w_learn = rd32(bulba_learn), w_tmhm = rd32(bulba_tmhm),
                    w_tutor = rd32(bulba_tutor), w_evo = rd32(evo_bulba);
     const uint16_t h_tm = rd16(tm_first), h_tutor = rd16(tutor_first), h_egg = rd16(egg_first);
     uint32_t learn = 0;
-    int found = 0, need = 6 + 3 + 7;              /* the five + decorations; icons; learnsets */
+    int found = 0, need = 6 + 3 + 7 + 2;          /* the five + decorations; icons; learnsets; wild, maps */
     for (uint32_t off = 0x200; off + 96 <= size && need; off += 4) {
         const uint8_t *p = rom + off;
         const uint32_t w = W(p);
@@ -129,6 +130,24 @@ SCAN int romdata_find(romdata_t *rd, const uint8_t *rom, uint32_t size) {
                 ok = off + 8 * k + 8 <= size && lz_of(rom, size, rd32(p + 8 * k), 288) &&
                      lz_of(rom, size, rd32(p + 8 * k + 4), 32);
             if (ok) { rd->item_icons = off; need--; }
+        }
+        /* the wild Pokemon: Route 101, 102 and 103 (group 0, maps 16, 17, 18) first */
+        if (w == 0x00001000u && !rd->wild && W(p + 20) == 0x00001100u && W(p + 40) == 0x00001200u &&
+            rom_off(W(p + 4), size, 8)) { rd->wild = off; need--; }
+        /* the map groups: group 0's maps 0, 9, 16, 17 are Petalburg, Littleroot,
+           Routes 101 and 102 (region map sections 7, 0, 16, 17) */
+        if ((w >> 24) == 0x08 && !rd->map_groups) {
+            const uint32_t g = rom_off(w, size, 4 * 18);
+            if (g && !(g & 3)) {
+                const uint32_t h16 = rom_off(W(rom + g + 64), size, 0x1C);
+                if (h16 && rom[h16 + 0x14] == 16) {
+                    const uint32_t h17 = rom_off(W(rom + g + 68), size, 0x1C), h0 = rom_off(W(rom + g), size, 0x1C),
+                                   h9 = rom_off(W(rom + g + 36), size, 0x1C);
+                    if (h17 && h0 && h9 && rom[h17 + 0x14] == 17 && rom[h0 + 0x14] == 7 && rom[h9 + 0x14] == 0) {
+                        rd->map_groups = off; need--;
+                    }
+                }
+            }
         }
         /* learnsets: the bit tables and the evolutions start with species 0's empty entry */
         if (w == w_learn && !learn && at(p, bulba_learn, sizeof bulba_learn)) learn = off;
@@ -199,6 +218,40 @@ uint16_t romdata_pre_evolution(const romdata_t *rd, uint16_t species) {
     return 0;
 }
 
+/* the region map section of map group.num, or -1 */
+static int map_section(const romdata_t *rd, uint8_t group, uint8_t num) {
+    if (group >= 64) return -1;
+    const uint32_t g = rom_off(rd32(rd->rom + rd->map_groups + 4 * group), rd->size, 4u * num + 4);
+    const uint32_t h = g ? rom_off(rd32(rd->rom + g + 4 * num), rd->size, 0x1C) : 0;
+    return h ? rd->rom[h + 0x14] : -1;
+}
+
+static int wild_as(const romdata_t *rd, uint8_t location, uint16_t sp, int level) {
+    static const uint8_t slots[4] = {12, 5, 5, 10};          /* land, water, rock smash, fishing */
+    for (uint32_t k = 0; k < 400; k++) {
+        const uint32_t h = rd->wild + 20 * k;
+        if (h + 20 > rd->size || rd->rom[h] == 0xFF) break;
+        if (map_section(rd, rd->rom[h], rd->rom[h + 1]) != location) continue;
+        for (int t = 0; t < 4; t++) {
+            const uint32_t info = rom_off(rd32(rd->rom + h + 4 + 4 * t), rd->size, 8);
+            const uint32_t mons = info ? rom_off(rd32(rd->rom + info + 4), rd->size, 4u * slots[t]) : 0;
+            for (int s = 0; mons && s < slots[t]; s++) {
+                const uint8_t *e = rd->rom + mons + 4 * s;
+                if (rd16(e + 2) == sp && e[0] <= level && level <= e[1]) return 1;
+            }
+        }
+    }
+    return 0;
+}
+
+int romdata_wild_encounter(const romdata_t *rd, uint8_t location, uint16_t species, int level) {
+    if (!rd->wild || !rd->map_groups || !rd->evos || species == 0 || species > RD_SPECIES_MAX) return -1;
+    uint16_t sp = species;
+    for (int depth = 0; sp && depth < 3; depth++, sp = romdata_pre_evolution(rd, sp))
+        if (wild_as(rd, location, sp, level)) return 1;
+    return 0;
+}
+
 #define SPECIES_SMEARGLE 235
 static int learns_as(const romdata_t *rd, uint16_t sp, uint16_t move, int level) {
     /* level-up: u16 move | level << 9, to 0xFFFF */
@@ -255,6 +308,7 @@ int romdata_species_stats(const romdata_t *rd, uint16_t species, species_stats_t
     out->growth = p[19];
     out->abilities[0] = p[22];
     out->abilities[1] = p[23];
+    out->egg_cycles = p[17];
     return 1;
 }
 

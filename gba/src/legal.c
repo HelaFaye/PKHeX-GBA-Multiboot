@@ -24,10 +24,17 @@ static const char *const texts[LEGAL_CODES] = {
     "Pokerus days, no strain",           /* PokerusDaysLEQ */
     "PID/IV: no Method 1, 2, 4",         /* PIDTypeMismatch (wild) */
     "Not learnt so (an event's?)",       /* Unobtainable */
+    "Egg holding an item",               /* ItemEgg */
+    "Egg not Japanese",                  /* OTLanguageShouldBe_0 */
+    "Egg: hatch counter too high",       /* EggHatchCycles */
+    "Egg: EXP not level 5's",            /* EggEXP */
+    "Egg with contest stats",            /* EggContest */
+    "Egg/hatched: not a Poke Ball",      /* BallEncMismatch */
+    "No wild slot here (gift?)",         /* EncInvalid */
 };
 
 const char *legal_text(int code) { return code > 0 && code < LEGAL_CODES ? texts[code] : "?"; }
-int legal_is_warning(int code) { return code == LEGAL_PIDIV || code == LEGAL_UNLEARNT; }
+int legal_is_warning(int code) { return code == LEGAL_PIDIV || code == LEGAL_UNLEARNT || code == LEGAL_NO_WILD; }
 
 static uint32_t next(uint32_t s) { return s * 0x41C64E6Du + 0x6073u; }
 
@@ -99,6 +106,23 @@ int legal_check(const mon_t *m, const legal_env_t *env, legal_issue_t *out, int 
     if (lang == 0 || lang == 6 || lang > 7) n = add(out, n, max, LEGAL_LANGUAGE, 0);
     if (known && !mon_is_egg(m) && met_level > level) n = add(out, n, max, LEGAL_MET_LEVEL, 0);
     if (env->holdable && !env->holdable(env->ctx, mon_item(m))) n = add(out, n, max, LEGAL_ITEM, 0);
+    /* eggs (pret's SetInitialEggData): level 5, Japanese, a Poke Ball, met
+       level 0, the hatch counter in the friendship byte */
+    if (mon_is_egg(m)) {
+        if (mon_item(m)) n = add(out, n, max, LEGAL_EGG_ITEM, 0);
+        if (lang != 1) n = add(out, n, max, LEGAL_EGG_LANG, 0);
+        if (known && b[0x29] > st.egg_cycles) n = add(out, n, max, LEGAL_EGG_CYCLES, 0);
+        if (known && mon_exp(m) != growth_exp(st.growth, 5)) n = add(out, n, max, LEGAL_EGG_LEVEL, 0);
+        int contest = 0;
+        for (int k = 0x3E; k < 0x44; k++) contest |= b[k];
+        if (contest) n = add(out, n, max, LEGAL_EGG_CONTEST, 0);
+    }
+    if ((mon_is_egg(m) || met_level == 0) && ball != 4) n = add(out, n, max, LEGAL_EGG_BALL, 0);
+    /* a wild encounter, in the cartridge's own game: not a trade (254), a
+       fateful encounter (255, or the flag), an egg or one hatched */
+    if (env->wild && origin == env->wild_origin && !mon_is_egg(m) && met_level != 0 && b[0x45] < 254 &&
+        !(b[0x4F] & 0x80) && sp && env->wild(env->ctx, b[0x45], sp, met_level) == 0)
+        n = add(out, n, max, LEGAL_NO_WILD, 0);
     const uint32_t rib = (uint32_t)(b[0x4C] | b[0x4D] << 8 | b[0x4E] << 16 | (uint32_t)b[0x4F] << 24);
     for (int k = 0; k < 5; k++)
         if ((rib >> (3 * k) & 7) > 4) { n = add(out, n, max, LEGAL_RIBBON, 0); break; }

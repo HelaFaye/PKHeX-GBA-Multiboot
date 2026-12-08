@@ -417,9 +417,11 @@ static int env_stats_l(void *c, uint16_t sp, species_stats_t *o) { (void)c; retu
 static uint8_t env_pp_l(void *c, uint16_t mv) { (void)c; return romdata_move_pp(&s_rd, mv); }
 static int env_hold_l(void *c, uint16_t it) { (void)c; return romdata_item_holdable(&s_rd, it); }
 static int env_learn_l(void *c, uint16_t sp, uint16_t mv, int lv) { (void)c; return romdata_learnable(&s_rd, sp, mv, lv); }
+static int env_wild_l(void *c, uint8_t loc, uint16_t sp, int lv) { (void)c; return romdata_wild_encounter(&s_rd, loc, sp, lv); }
 static legal_env_t legal_env(int pidiv) {
+    /* the wild tables found are Emerald's (origin game 3) */
     legal_env_t e = {s_rd.base_stats ? env_stats_l : 0, s_rd.moves ? env_pp_l : 0, s_rd.items ? env_hold_l : 0,
-                     env_learn_l, 0, pidiv};
+                     env_learn_l, s_save.game == G3_GAME_E ? env_wild_l : 0, 3, 0, pidiv};
     return e;
 }
 

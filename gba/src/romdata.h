@@ -36,6 +36,10 @@ typedef struct {
      * sTMHMMoves, gTutorMoves, sTutorLearnsets, gEggMoves) and its
      * evolutions (gEvolutionTable); 0: not found */
     uint32_t lvlup, tmhm, tm_moves, tutor_moves, tutor_learn, egg_moves, evos;
+    /* Emerald's wild Pokemon (pret's gWildMonHeaders: 20 bytes a map, to map
+     * group 0xFF) and its maps (gMapGroups: a map header's byte 0x14 is its
+     * region map section, the met location); 0: not found */
+    uint32_t wild, map_groups;
 } romdata_t;
 #define RD_DECOR_MAX    120       /* DECOR_COUNT - 1 */
 
@@ -102,6 +106,11 @@ uint16_t romdata_species_of_national(const romdata_t *rd, uint16_t national);
  * -1 unknown (a table not found). Smeargle (Sketch) can know any. Events and
  * other games' tutors are not in the cartridge: a 0 may still be legal. */
 int romdata_learnable(const romdata_t *rd, uint16_t species, uint16_t move, int level);
+/* Whether a wild species (or one it evolved from) is in a land, water, rock
+ * smash or fishing slot at that met location (region map section) and level.
+ * 1 yes, 0 no, -1 unknown (a table not found). Gifts, static encounters,
+ * swarms and Feebas are not in these tables: a 0 may still be legal. */
+int romdata_wild_encounter(const romdata_t *rd, uint8_t location, uint16_t species, int level);
 /* The species that evolves into this one, or 0. */
 uint16_t romdata_pre_evolution(const romdata_t *rd, uint16_t species);
 /* A move's base PP; 0 when the table is not found. */

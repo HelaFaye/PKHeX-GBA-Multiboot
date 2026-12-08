@@ -454,6 +454,13 @@ static void test_rom(const char *rom_path, const char *sym_path) {
               romdata_learnable(&rd, 1, 34, 5) == 1 && romdata_learnable(&rd, 1, 113, 5) == 1);
         CHECK("Venusaur (3): Bulbasaur's egg move, two steps back", romdata_learnable(&rd, 3, 113, 50) == 1);
         CHECK("Smeargle (235): any move", romdata_learnable(&rd, 235, 56, 10) == 1);
+        /* pret's wild_encounters.json: Route 101 (region map section 16) has
+           Zigzagoon at 2 and 3; Petalburg City (7) has none */
+        CHECK("wild: Zigzagoon on Route 101 at 3, not at 5; not in Petalburg",
+              romdata_wild_encounter(&rd, 16, 288, 3) == 1 && romdata_wild_encounter(&rd, 16, 288, 5) == 0 &&
+              romdata_wild_encounter(&rd, 7, 288, 3) == 0);
+        CHECK("wild: Linoone met on Route 101 at 3 (as a Zigzagoon)", romdata_wild_encounter(&rd, 16, 289, 3) == 1);
+        CHECK("wild: Magikarp (129) fished in Petalburg (old rod, 5)", romdata_wild_encounter(&rd, 7, 129, 5) == 1);
     }
     CHECK("decorations at gDecorations", rd.decor && rd.decor == sym(sym_path, "gDecorations") - 0x08000000);
     {

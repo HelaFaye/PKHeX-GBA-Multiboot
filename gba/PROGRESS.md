@@ -27,6 +27,7 @@ proposed upstream.
 | 34b7f4a | `test/no_assets.py`: no sprite of the ROM's may be packed into the image (sprites are read from the cartridge at run time) |
 | 3355f60 | mail (16), the swarm, gift ribbons; the Mailbox screen |
 | 3bfcb72 | the Battle Frontier: all 66 records (PKHeX's offset rules) and the 14 symbols; its screen |
+| (this commit) | legality: egg rules (pret's `SetInitialEggData`: no item, Japanese, hatch counter ≤ the species' egg cycles, level 5's EXP, no contest stats, a Poké Ball, also once hatched), each failed by PKHeX too; the wild-encounter warning from the cartridge's tables (pret's `gWildMonHeaders`; `gMapGroups` for a map's region map section, the met location). PKHeX's 606 legal Emerald Pokémon: no error; 39 warned, every one a gift or static encounter (starters, fossils, Castform, Beldum, Kecleon, Electrode, Sudowoodo, legendaries, roamers) or Feebas. Found on the way: PKHeX takes an egg whose PID and IVs correlate as Method 1 for a wild Pokémon, and fails it |
 | 584b26f | the e-Reader berry (Misc): pret's `EnigmaBerry` at SaveBlock1 + 0x31F8 (PKHeX's offset), all its fields; its checksum (pret's `GetEnigmaBerryChecksum`, the byte sum) set again only if it was edited. Checked by Emerald itself in mGBA: `IsEnigmaBerryValid` is 0 on a new game and 1 after the editor's key presses |
 | 590a129 | the learnset rule: level-up, TM/HM, tutor and egg moves and the evolution table read from the cartridge (`romdata`, pret's tables found by Bulbasaur's entries), a move none of them gives the Pokémon or its pre-evolutions is a warning; no PID/IV warning for in-game trades (met location 254: fixed PIDs). `romdata_find` is now one pass, one word read per step, run as ARM code from IWRAM (`.iwram` in `editor.ld`, copied by `crt0.s`): loading takes 1100 frames in mGBA (about 18 s), from 2450 before (and 4580 with the learnset search added as three byte-wise passes). `make legal-judge ROM=...`: PKHeX's encounter generator makes up to two legal Emerald Pokémon per species and the checker must report no error on any |
 | 6a7664f | the legality checker (`src/legal.c`): 19 rules, each failed by PKHeX too (`make legal-oracle`, in CI); the editor's header and START report. The oracle's record checksum is now `PK3.ChecksumValid` (`PK3.Valid` is always true, so the earlier record-checksum checks tested nothing; they pass with the real one) |
@@ -47,14 +48,14 @@ mGBA built by gbagate's harness:
 
 | command | result |
 |---|---|
-| `make -C gba test` | test_core 89 checks, test_flash 102, test_fields 164, test_legal 30, test_sav 40: all pass |
-| `make -C gba test ROM=<Emerald> SYM=<pokeemerald.sym>` | test_core 130 checks: all pass (ROM tables, icons, National Dex table, experience tables, learnsets: Zigzagoon, Linoone, Bulbasaur, Venusaur, Smeargle) |
+| `make -C gba test` | test_core 89 checks, test_flash 102, test_fields 164, test_legal 41, test_sav 40: all pass |
+| `make -C gba test ROM=<Emerald> SYM=<pokeemerald.sym>` | test_core 133 checks: all pass (ROM tables, icons, National Dex table, experience tables, learnsets: Zigzagoon, Linoone, Bulbasaur, Venusaur, Smeargle; wild slots: Route 101, Petalburg's fishing) |
 | `make -C gba fields-oracle` | 83 PK3 fields read by PKHeX as set |
-| `make -C gba legal-oracle` | 25 records: a wild Zigzagoon built as Emerald makes one (Method 1) is legal to PKHeX and to the checker; each of 24 copies broken one way (with Hydro Pump; with Headbutt at level 3) is failed by both. Also with `ROM=` (the cartridge's tables): all agree |
-| `make -C gba legal-judge ROM=<Emerald>` | 606 Pokémon PKHeX's encounter generator made and found legal: no error reported. Before the trade exception, 8 got the PID/IV warning, all met at location 254 (the Meowth, Horsea and Seedot trades and their evolutions) |
+| `make -C gba legal-oracle` | 35 records: a wild Zigzagoon built as Emerald makes one (Method 1), a Zigzagoon egg as the daycare makes one, and one hatched are legal to PKHeX and to the checker; each of 32 copies broken one way (with Hydro Pump; with Headbutt at level 3; eggs: item, language, hatch counter, level, contest stats, ball; met in Petalburg) is failed by both. Also with `ROM=` (the cartridge's tables): all agree |
+| `make -C gba legal-judge ROM=<Emerald>` | 606 Pokémon PKHeX's encounter generator made and found legal: no error reported; 39 "no wild slot" warnings, all gifts, static encounters or Feebas (each looked at). Before the trade exception, 8 got the PID/IV warning, all met at location 254 (the Meowth, Horsea and Seedot trades and their evolutions) |
 | `make -C gba sav-oracle` | 42 values (with 7 slot-operation checks: stats equal PKHeX's own calculation, HP, mail, PP) and 6 pouches: trainer, dex, boxes, events, roamer, clock, daycare, Pokéblocks, swarm, gift ribbons, mail, all 66 Frontier records and 14 symbols, three Hall of Fame members (in both sectors), the 52 game stats (set, then a new key and back), Trainer Hill, Blender, trendy words, decorations, a painting, the four Mystery Gift structures (PKHeX finds each checksum good) and the e-Reader berry (PKHeX reads its name; its other bytes and checksum from the raw block) read by PKHeX as set, every checksum good |
-| `make -C gba no-assets ROM=... SYM=...` | 10759 pieces of the ROM's artwork; none in the 55108-byte image (a planted icon is caught) |
-| `make -C gba mgba-oracle ROM=<Emerald> GBAGATE=<gbagate>` | all checks pass (109; the editor loads in 1100 frames; the legality report finds nothing on the Pokémon Emerald gave, with the learnsets): Emerald writes a save; the editor makes every kind of edit above by key presses and writes it; the flash is checked by the test's own reader (every other byte unchanged) and by PKHeX; a fresh Emerald continues from it with the edits. The Misc steps edit Steps (through the key), a trendy word, Desk 1, a painting's caption, the Wonder Card's wins and two letters of the Wonder News title (past the 20-letter window), and the e-Reader berry's max yield and growth hours (Emerald's own `IsEnigmaBerryValid` then accepts it, where it rejected the new game's); PKHeX finds both Mystery Gift checksums good; the Hall of Fame step edits team 1's first member: sector 28 is rebuilt (checksum, signature), its other data and sectors 29–31 unchanged, PKHeX reads it and finds every checksum good |
+| `make -C gba no-assets ROM=... SYM=...` | 10759 pieces of the ROM's artwork; none in the 56872-byte image (a planted icon is caught) |
+| `make -C gba mgba-oracle ROM=<Emerald> GBAGATE=<gbagate>` | all checks pass (109; the editor loads in 1130 frames; the legality report on the lead, which the test gives by the game's own `ScriptGiveMon`, has one warning, no wild slot, as it should): Emerald writes a save; the editor makes every kind of edit above by key presses and writes it; the flash is checked by the test's own reader (every other byte unchanged) and by PKHeX; a fresh Emerald continues from it with the edits. The Misc steps edit Steps (through the key), a trendy word, Desk 1, a painting's caption, the Wonder Card's wins and two letters of the Wonder News title (past the 20-letter window), and the e-Reader berry's max yield and growth hours (Emerald's own `IsEnigmaBerryValid` then accepts it, where it rejected the new game's); PKHeX finds both Mystery Gift checksums good; the Hall of Fame step edits team 1's first member: sector 28 is rebuilt (checksum, signature), its other data and sectors 29–31 unchanged, PKHeX reads it and finds every checksum good |
 | CI (`.github/workflows/gba.yml`) | success on 1d5b6db, 4417791, 774b8fb, 3f6abd8, a180b19, 279d0a3 (run 47922509700), 1eba204 (run 47922663382); ffc14c9, 3a489de (the Hall of Fame); later heads: see the Actions tab |
 
 CI runs `make test`, the multiboot build, `fields-oracle` and `sav-oracle`.
@@ -79,10 +80,11 @@ PR to kwsch/PKHeX, but only if the owner asks for one.
   no ROM here. Trainer info, the bag and the event flags have Emerald's
   layout only, and say so on other games.
 - **The editor and PKHeX:** where they agree, it is checked only through the
-  oracle for the fields listed. The legality checker covers 19 of PKHeX's
-  rules and the learnsets (as a warning), and no encounters: the six Pokémon the mGBA test's script gives are
-  failed by PKHeX (no encounter matches where they were given) and pass the
-  checker, as expected.
+  oracle for the fields listed. The legality checker covers 25 of PKHeX's
+  rules, and the learnsets and Emerald's wild slots as warnings; it does not
+  know static encounters or gifts. The six Pokémon the mGBA test's script
+  gives are failed by PKHeX (no encounter matches where they were given);
+  the checker warns about them (no wild slot), as expected.
 
 ### Next, in order
 
@@ -95,9 +97,12 @@ PR to kwsch/PKHeX, but only if the owner asks for one.
    only when it finds that broker connected; otherwise they are not shown at
    all. The broker supports both GBLink and GBAGate. Not started: the broker
    and its link protocol come first.
-3. The legality checker's next rules, each with a case PKHeX fails:
-   encounter tables, egg rules. (The learnsets are done.) It runs on the GBA and needs nothing over the link.
-4. Loading still takes about 18 s in mGBA, all of it the ROM scan (30
+3. The legality checker's next rules, each with a case PKHeX fails: the
+   static encounters and gifts (the warnings above), egg moves on eggs (an
+   egg knows every level-up move to level 5), Ruby/Sapphire and
+   FireRed/LeafGreen wild tables. (Learnsets, eggs and Emerald's wild slots
+   are done.) It runs on the GBA and needs nothing over the link.
+4. Loading still takes about 19 s in mGBA, all of it the ROM scan (30
    frames without it). Not measured on hardware. Next to try: a cheaper first
    test per word, or finding tables through pointers in known code.
 5. Planned, not to start yet: secret bases (with controls made for the GBA),

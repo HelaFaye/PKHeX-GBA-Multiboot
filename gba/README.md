@@ -133,8 +133,18 @@ held item on top, then PKHeX's tabs, switched with **L/R**:
   A move the Pokémon (or what it evolved from) cannot learn by level, TM or
   HM, tutor or egg, read from the cartridge's own tables, is a warning: an
   event Pokémon may have it. In-game trades have fixed PIDs, so they get no
-  PID/IV warning. The checker does not know encounters, so PKHeX can still
-  fail a Pokémon it passes; the report says so.
+  PID/IV warning.
+  - **Eggs** are checked as the game's daycare makes them: no held item,
+    Japanese, a hatch counter no higher than the species' egg cycles,
+    level 5's EXP, no contest stats, and a Poké Ball (also once hatched).
+  - **Wild encounters:** a Pokémon met in Emerald, not an egg, a trade or a
+    fateful encounter, must fit a land, water, Rock Smash or fishing slot at
+    its met location and level (as itself or what it evolved from), from
+    the cartridge's own tables. If not, it is a warning: gifts, static
+    encounters (starters, fossils, legendaries), roamers and Feebas are not
+    in those tables.
+
+  PKHeX can still fail a Pokémon the checker passes; the report says so.
 - **B** keeps the edits and goes back.
 
 Anything can be edited, as in PKHeX: eggs, Japanese Pokémon's names, items

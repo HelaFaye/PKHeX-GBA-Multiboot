@@ -22,7 +22,7 @@ def main(d, oracle):
     for c in cases:
         name, ours = c[0], (c[1] if len(c) > 1 else '')
         v = pk[name]
-        if name == 'base':
+        if name in ('base', 'egg', 'hatched'):          # the bases: legal to both
             ok = v['valid'] and not ours
         elif name == 'checksum':
             ok = not v['checksum_ok'] and bool(ours)
