@@ -27,7 +27,7 @@ proposed upstream.
 | 34b7f4a | `test/no_assets.py`: no sprite of the ROM's may be packed into the image (sprites are read from the cartridge at run time) |
 | 3355f60 | mail (16), the swarm, gift ribbons; the Mailbox screen |
 | 3bfcb72 | the Battle Frontier: all 66 records (PKHeX's offset rules) and the 14 symbols; its screen |
-| (next commit) | the legality checker (`src/legal.c`): 19 rules, each failed by PKHeX too (`make legal-oracle`, in CI); the editor's header and START report. The oracle's record checksum is now `PK3.ChecksumValid` (`PK3.Valid` is always true, so the earlier record-checksum checks tested nothing; they pass with the real one) |
+| 6a7664f | the legality checker (`src/legal.c`): 19 rules, each failed by PKHeX too (`make legal-oracle`, in CI); the editor's header and START report. The oracle's record checksum is now `PK3.ChecksumValid` (`PK3.Valid` is always true, so the earlier record-checksum checks tested nothing; they pass with the real one) |
 | 7de810f | decoration names read from the cartridge (`romdata`: pret's gDecorations, found by its first two entries) |
 | ef54dec | Mystery Gift: Wonder News, the Wonder Card, its stats, the record-mixing gift (pret's fields; PKHeX's checksums, set again only for an edited structure); the name editor takes 40-letter lines |
 | 7dc664c | Misc becomes a list: game stats (52, keyed), Trainer Hill times, Blender RPMs, trendy words, decorations (150), paintings (5); `sav3_set_key` now re-keys the 64 game stats as the game does (before, a new key would have changed them) |
