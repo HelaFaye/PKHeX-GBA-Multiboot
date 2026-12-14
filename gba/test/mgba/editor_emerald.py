@@ -31,6 +31,7 @@ import os
 import struct
 import subprocess
 import sys
+import time
 
 GBAGATE = os.environ.get('GBAGATE', '')
 sys.path.insert(0, os.path.join(GBAGATE, 'test', 'mgba'))
@@ -179,6 +180,12 @@ def enc(text):
 SCR_HOME = 8
 BOX0 = 5 * 0xF80 + 4                                      # box 1, slot 1, in the sections by id
 WALLPAPER0 = 5 * 0xF80 + 4 + 14 * 30 * 80 + 14 * 9      # box 1's wallpaper, in the sections by id
+
+
+def rtc_status(e):
+    v = e.read(STATUS + 56, 16)
+    st, st_set = struct.unpack('<ii', v[8:16])
+    return {'date': list(v[:7]), 'ok': v[7] == 1, 'status': st, 'set': st_set}
 
 
 def status(e):
@@ -472,6 +479,31 @@ def main(rom, mb_path, out):
     key(e, A)
     check('... and the berry fix', status(e)['screen'] == 5)
     key(e, A)
+    # The cartridge's clock: mGBA's RTC reads the host's local time (and
+    # ignores writes: mGBA 0.10 and its master have no RTC write), so the
+    # editor's reading must be now, and a write of another year must be
+    # reported as not read back
+    key(e, DOWN)                                 # Cartridge clock
+    key(e, A)
+    check('the cartridge clock opens', status(e)['screen'] == 26)
+    rtc = rtc_status(e)
+    host = time.localtime()
+    got = (2000 + rtc['date'][0], *rtc['date'][1:3], rtc['date'][4], rtc['date'][5], rtc['date'][6])
+    off = abs(time.mktime(got + (0, 0, -1)) - time.mktime(host)) if rtc['ok'] else None
+    check('... the editor reads mGBA\'s clock: %04d-%02d-%02d %02d:%02d:%02d, weekday %d, status %#x; the host: %s (%s s apart)' % (
+        got + (rtc['date'][3], rtc['status'], time.strftime('%Y-%m-%d %H:%M:%S %w', host), off)),
+        rtc['ok'] and off is not None and off <= 5 and rtc['date'][3] == int(time.strftime('%w', host)) and
+        rtc['status'] & 0x40)
+    e.shot(os.path.join(out, '5f7-cartridge-clock.png'))
+    key(e, RIGHT)                                # the year + 1
+    key(e, A)
+    check('... setting it asks first', status(e)['screen'] == 5)
+    key(e, A)
+    e.shot(os.path.join(out, '5f8-cartridge-clock-set.png'))
+    check('... mGBA keeps no write: reported as not read back (%d), the year still the host\'s (%d)' % (
+        rtc_status(e)['set'], 2000 + rtc_status(e)['date'][0]),
+        rtc_status(e)['set'] == -1 and 2000 + rtc_status(e)['date'][0] == time.localtime().tm_year)
+    key(e, B)
     key(e, B)
     key(e, DOWN)                                 # Daycare
     key(e, A)

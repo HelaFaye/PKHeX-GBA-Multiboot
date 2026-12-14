@@ -37,11 +37,38 @@ berry fix.
   PKHeX reads the same, and Emerald continues from that save. Mutation: if
   the test answers "no" to the reset, the two clock checks fail and show the
   5 and 3 left in the save.
-- **Not done:** setting the cartridge's own clock (RTCread's job). The editor
-  runs with the cartridge in the slot, so it could drive the Seiko S-3511
-  through the GPIO port (0x080000C4..C9). That would write hardware, and the
-  owner has not asked for it yet; it would be its own change, checked in
-  mGBA, whose RTC is emulated, and then on a cartridge.
+- **Then (the owner said yes): the cartridge's own clock.** Misc's last item,
+  *Cartridge clock*, does what RTCread does. `src/rtc.c` drives the Seiko
+  S-3511A through the GPIO port (0x080000C4 data, C6 direction, C8 read
+  enable), with pret/pokeemerald's `siirtc.c` as the reference for the protocol
+  and pin sequences. The screen shows the chip's date and time, and warns
+  when its power-failure flag is set. The date and time are entered by hand;
+  the GBA has nothing else to take them from. A write is a reset (which
+  clears the flag), 24-hour mode, then the date with the day of the week
+  worked out, then a read back that must match.
+  - `test_rtc`, 19 checks, runs in `make test`. It uses a model of the chip,
+    and pret's driver at 6794a61, fetched into `build/ref` by
+    `test/fetch_siirtc.py` and never committed. It checks dates, weekdays and
+    leap years. The editor's write lands in the chip as BCD, with the flag
+    cleared and 24-hour mode set. pret's `SiiRtcGetDateTime`,
+    `SiiRtcGetStatus` and `SiiRtcProbe` accept what the editor wrote. The
+    editor reads what pret's `SiiRtcSetDateTime` wrote. No impossible date
+    is written, and no chip reads as no date.
+  - Mutations, each failing `test_rtc`: command LSB first; data MSB first;
+    read MSB first; no reset; weekday off by one; the PM flag kept on the
+    hour; reads not enabled; 12-hour mode. With no date check, the sanitizers
+    stop the test. The first model let a status write clear the flag, and
+    "no reset" passed. The flag is read-only; pret resets the chip when it
+    finds it, so now only a reset clears it.
+  - mGBA (`mgba-oracle` with the owner's Emerald): 117 checks pass. The
+    editor reads mGBA's clock as the host's local time, 0 s apart, with the
+    right weekday and 24-hour mode. mGBA keeps no clock write (0.10.2, and
+    its master's `src/gba/cart/gpio.c` checked today), so a write of the next
+    year is reported on screen as not read back, and the test checks that.
+  - **Not verified:** a write taking effect on a real chip. Only the model
+    and pret's driver show it. Try it on a cartridge (it changes that
+    cartridge's clock, nothing in its save), and check the date in-game and
+    with RTCread or FlashGBX.
 
 ## 2026-12-07: the full PKHeX port, under way
 

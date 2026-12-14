@@ -4,7 +4,7 @@
 #   make test ROM=x.gba SYM=x.sym    also against a ROM and pret's symbols
 #   make                             editor.mb (arm-none-eabi-gcc)
 #   make font                        src/font_data.c from tools/font.txt
-CORE := src/g3save.c src/mon.c src/g3text.c src/growth.c src/romdata.c src/edit.c src/fields.c src/sav3.c src/slots.c src/mem.c src/legal.c src/xfer.c
+CORE := src/g3save.c src/mon.c src/g3text.c src/growth.c src/romdata.c src/edit.c src/fields.c src/sav3.c src/slots.c src/mem.c src/legal.c src/xfer.c src/rtc.c
 HOSTCC ?= cc
 
 .PHONY: all test font clean mgba oracle mgba-oracle fields-oracle sav-oracle legal-oracle legal-judge no-assets broker-e2e
@@ -46,14 +46,24 @@ build/test_xfer: test/test_xfer.c src/xfer.c src/xfer.h | build
 build/libxfer.so: test/xfer_shim.c src/xfer.c src/xfer.h | build
 	$(HOSTCC) -std=gnu11 -O1 -g -Wall -Wextra -shared -fPIC -o $@ test/xfer_shim.c src/xfer.c
 
-test: build/test_core build/test_flash build/test_fields build/test_legal build/test_xfer build/libxfer.so $(if $(ROM),no-assets)
+test: build/test_core build/test_flash build/test_fields build/test_legal build/test_xfer build/test_rtc build/libxfer.so $(if $(ROM),no-assets)
 	./build/test_core $(if $(ROM),"$(ROM)" "$(SYM)")
 	./build/test_xfer
+	./build/test_rtc
 	python3 -I test/test_broker.py build/libxfer.so
 	./build/test_flash
 	./build/test_fields
 	mkdir -p build/legal
 	./build/test_legal build/legal
+
+# The cartridge clock's driver against a model of the chip and pret's siirtc.c
+# (fetched, pinned, into build/ref: test/fetch_siirtc.py)
+build/ref/siirtc_host.c: test/fetch_siirtc.py
+	python3 -I test/fetch_siirtc.py build/ref
+
+build/test_rtc: test/test_rtc.c test/siirtc_shim.h src/rtc.c src/rtc.h build/ref/siirtc_host.c | build
+	$(HOSTCC) -std=gnu11 -O1 -g -Wall -Wextra -fsanitize=address,undefined -Wno-unused-variable -Wno-unused-const-variable -Itest -Ibuild/ref -o $@ \
+	    test/test_rtc.c src/rtc.c build/ref/siirtc_host.c
 
 TEST_LEGAL_SRC := test/test_legal.c src/legal.c src/mon.c src/growth.c src/mem.c src/romdata.c src/g3text.c
 build/test_legal: $(TEST_LEGAL_SRC) src/*.h | build

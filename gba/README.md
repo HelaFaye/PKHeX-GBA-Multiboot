@@ -91,7 +91,12 @@ on .NET, and this program is C for a 16 MHz ARM7 with 256 KB of RAM.
        - **Clock: reset to 0** and **Clock: berry fix**, the two buttons of
        PKHeX's RTC editor. After a new cartridge battery: reset the clock
        here, write the save, then set the cartridge's own clock to the date
-       with RTCread or FlashGBX (the editor does not set it).
+       under **Cartridge clock**;
+       - **Cartridge clock:** what the cartridge's clock chip reads (and
+       whether its power failed), and setting it, as RTCread and FlashGBX
+       do: the date and time you enter (the GBA has no other clock to take
+       it from), written to the chip with a reset and 24-hour mode, then
+       read back. Ruby, Sapphire and Emerald carry the chip.
      - **Daycare:** its two Pokémon, each opened in the Pokémon editor.
      - **Pokéblocks:** the case's 40 blocks: colour, the five flavours, and
        feel. START picks the column.

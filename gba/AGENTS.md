@@ -7,12 +7,15 @@ editor, C for a multiboot image, separate from the C# PKHeX application.
 `README.md` (what it does, its layout) and `PROGRESS.md` (progress and
 handoff: update it at the end of each session that advances the editor).
 
-## Build and test (verified 2026-12-08)
+## Build and test (verified 2026-12-14)
 - `make -C gba test`: host tests of the portable core, with ASan and UBSan:
   - `test_core`: saves, records, edits, growth, ROM tables;
   - `test_flash`: the flash driver on a model of both 128 KB chip families,
     with faults;
   - `test_fields`: the field engine;
+  - `test_rtc`: the cartridge clock's driver (`src/rtc.c`) on a model of the
+    S-3511A, and each way against pret's own driver (`siirtc.c`, fetched
+    pinned into `build/ref` by `test/fetch_siirtc.py`; never committed);
   - `test_xfer` and `test/test_broker.py`: the file-transfer link (`src/xfer.c`)
     and the Python broker (`tools/pk3broker.py`) through models of GB-Link
     2.2.7's and 3.0's relay (`BROKER.md`).
@@ -71,6 +74,11 @@ handoff: update it at the end of each session that advances the editor).
   - `make -C gba no-assets ROM=... SYM=...` checks the image against every
     icon, item icon and icon palette in the ROM;
   - `make test` with a ROM runs it.
+- **The cartridge clock** (`src/rtc.c`): mGBA reads it (the host's local
+  time) but keeps no write, in 0.10 and in its master; so the mGBA test checks
+  the reading and that a write is reported as not read back. That a write
+  takes is shown only by `test_rtc` (model and pret's driver) until a cartridge
+  has been tried; say so wherever it is claimed.
 - **The mGBA test's every-byte check:** a new edit must widen its list of
   edited ranges deliberately, not by loosening the check.
 - **Files from or to a computer** (`.pk3` import and export, and anything

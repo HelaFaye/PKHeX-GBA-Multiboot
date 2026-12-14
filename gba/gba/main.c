@@ -21,6 +21,7 @@
 #include "../src/legal.h"
 #include "../src/mem.h"
 #include "../src/romdata.h"
+#include "../src/rtc.h"
 #include "../src/sav3.h"
 #include "../src/slots.h"
 #include "../src/xfer.h"
@@ -48,6 +49,10 @@ typedef struct {
     uint32_t erow;                        /* the editor's row */
     uint32_t broker;                      /* a file broker answered (BROKER.md) */
     int32_t last_xfer;                    /* the last transfer: XF_OK, XF_ERR_*, -1 the link */
+    uint8_t rtc[8];                       /* the cartridge clock's last reading: year - 2000, month,
+                                             day, weekday, hour, minute, second; 1 if it was a date */
+    int32_t rtc_status;                   /* its status byte */
+    int32_t rtc_set;                      /* clock writes: 0 none, 1 read back as set, -1 not */
 } status_t;
 __attribute__((section(".status"))) volatile status_t g_status;
 
@@ -61,7 +66,7 @@ static int s_dirty;
 
 enum { SCR_MON = 3, SCR_NAME, SCR_CONFIRM, SCR_ERROR, SCR_FIELDS, SCR_HOME, SCR_TRAINER, SCR_BAG,
        SCR_DEX, SCR_BOXES, SCR_EVENTS, SCR_MISC, SCR_DAYCARE, SCR_BLOCKS, SCR_MAIL, SCR_FRONTIER, SCR_SLOTMENU,
-       SCR_HOF, SCR_MISCMENU, SCR_LEGAL, SCR_LINK, SCR_IMPORT, SCR_BUSY };
+       SCR_HOF, SCR_MISCMENU, SCR_LEGAL, SCR_LINK, SCR_IMPORT, SCR_BUSY, SCR_CLOCK };
 
 static char buf[32];
 
@@ -768,18 +773,114 @@ static void paintings_screen(void) {
         list_screen(items[k], sav3e_painting, sav3e_painting_count, SCR_MISC, sav3_painting_base(k));
 }
 
+/* The cartridge's clock (rtc.h), as RTCread and FlashGBX set it: read, edited
+ * here, written (reset, 24-hour mode, the date), read back. */
+#define GPIO_DATA (*(volatile uint16_t *)0x080000C4)
+#define GPIO_DIR  (*(volatile uint16_t *)0x080000C6)
+#define GPIO_RDEN (*(volatile uint16_t *)0x080000C8)
+static void gp_data(void *c, uint16_t v) { (void)c; GPIO_DATA = v; }
+static uint16_t gp_read(void *c) { (void)c; return GPIO_DATA; }
+static void gp_dir(void *c, uint16_t v) { (void)c; GPIO_DIR = v; }
+static void gp_enable(void *c, uint16_t v) { (void)c; GPIO_RDEN = v; }
+static const rtc_port_t s_rtc = {gp_data, gp_read, gp_dir, gp_enable, 0};
+
+static int clock_read(rtc_time_t *t) {
+    const int st = rtc_get_status(&s_rtc);
+    const int ok = rtc_get(&s_rtc, t) == 0;
+    g_status.rtc_status = st;
+    const uint8_t v[8] = {(uint8_t)(t->year - 2000), t->month, t->day, t->weekday, t->hour, t->minute, t->second,
+                          (uint8_t)ok};
+    for (int k = 0; k < 8; k++) g_status.rtc[k] = ok || k == 7 ? v[k] : 0;
+    return ok;
+}
+
+static void put2(int x, int y, int pal, int v) {
+    char t[3] = {(char)('0' + v / 10 % 10), (char)('0' + v % 10), 0};
+    put(x, y, pal, t);
+}
+
+static void clock_screen(void) {
+    static const char *const rows[] = {"Year", "Month", "Day", "Hour", "Minute", "Second"};
+    static const char *const days[] = {"Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"};
+    rtc_time_t now = {2000, 1, 1, 6, 0, 0, 0}, set = now;
+    if (clock_read(&now)) set = now;
+    int sel = 0, said = 0;
+    for (;;) {
+        const int ok = clock_read(&now);
+        g_status.screen = SCR_CLOCK;
+        g_status.erow = (uint32_t)sel;
+        header("Cartridge clock");
+        put(1, 2, PAL_DIM, "The cartridge reads");
+        if (ok) {
+            fmt_u(buf, now.year, 4);
+            put(1, 3, PAL_TEXT, buf);
+            put(5, 3, PAL_TEXT, "-");
+            put2(6, 3, PAL_TEXT, now.month);
+            put(8, 3, PAL_TEXT, "-");
+            put2(9, 3, PAL_TEXT, now.day);
+            put(12, 3, PAL_TEXT, days[now.weekday]);
+            put2(17, 3, PAL_TEXT, now.hour);
+            put(19, 3, PAL_TEXT, ":");
+            put2(20, 3, PAL_TEXT, now.minute);
+            put(22, 3, PAL_TEXT, ":");
+            put2(23, 3, PAL_TEXT, now.second);
+        } else {
+            put(1, 3, PAL_WARN, "no date: no clock answered");
+        }
+        if (ok && (g_status.rtc_status & RTC_STATUS_POWER)) put(1, 4, PAL_WARN, "Its power failed: set it");
+        put(1, 6, PAL_DIM, "Set it to");
+        const int v[6] = {set.year, set.month, set.day, set.hour, set.minute, set.second};
+        for (int r = 0; r < 6; r++) {
+            put(1, 7 + r, r == sel ? PAL_SEL : PAL_DIM, rows[r]);
+            fmt_u(buf, (uint32_t)v[r], 4);
+            putn(10, 7 + r, r == sel ? PAL_SEL : PAL_FIELD, buf, 5);
+        }
+        put(16, 9, PAL_DIM, days[rtc_weekday(set.year, set.month, set.day)]);
+        if (said > 0) put(1, 14, PAL_GOOD, "Written, and read back.");
+        if (said < 0) put(1, 14, PAL_WARN, "Written: did not read back.");
+        footer("<>:1 LR:10 A:write B:back");
+        const int k = wait_key();
+        if (k & KEY_B) return;
+        if (k & KEY_UP) sel = (sel + 5) % 6;
+        if (k & KEY_DOWN) sel = (sel + 1) % 6;
+        const int d = (k & KEY_RIGHT ? 1 : 0) - (k & KEY_LEFT ? 1 : 0) + (k & KEY_R ? 10 : 0) - (k & KEY_L ? 10 : 0);
+        if (d) {
+            static const int lo[6] = {2000, 1, 1, 0, 0, 0}, hi[6] = {2099, 12, 31, 23, 59, 59};
+            int w[6] = {set.year, set.month, set.day, set.hour, set.minute, set.second};
+            const int span = hi[sel] - lo[sel] + 1;
+            w[sel] = lo[sel] + ((w[sel] - lo[sel] + d) % span + span) % span;
+            const int dim = rtc_days_in_month(w[0], w[1]);
+            if (w[2] > dim) w[2] = dim;
+            set.year = (uint16_t)w[0]; set.month = (uint8_t)w[1]; set.day = (uint8_t)w[2];
+            set.hour = (uint8_t)w[3]; set.minute = (uint8_t)w[4]; set.second = (uint8_t)w[5];
+            said = 0;
+        }
+        if ((k & KEY_A) && confirm("Set the cartridge's clock?")) {
+            rtc_time_t back;
+            rtc_set(&s_rtc, &set);
+            /* read back: the date set, the seconds at most a few on */
+            const int same = clock_read(&back) && back.year == set.year && back.month == set.month &&
+                             back.day == set.day && back.hour == set.hour && back.minute == set.minute &&
+                             back.second >= set.second && back.second - set.second < 3;
+            said = same ? 1 : -1;
+            g_status.rtc_set = said;
+        }
+    }
+}
+
 /* PKHeX's Misc editors: roamer, clock, swarm and gift ribbons; the game
  * stats; Trainer Hill, the Blender and trendy words; decorations; paintings;
- * Mystery Gift; the e-Reader berry; the RTC editor's Reset and Berry Fix. */
+ * Mystery Gift; the e-Reader berry; the RTC editor's Reset and Berry Fix;
+ * and the cartridge's own clock, as RTCread sets it. */
 static void misc_screen(void) {
     static const char *const items[] = {"Roamer, clock, swarm", "Records (game stats)",
                                         "Trainer Hill, Blender, words", "Decorations", "Paintings",
                                         "Mystery Gift", "e-Reader berry", "Clock: reset to 0",
-                                        "Clock: berry fix"};
+                                        "Clock: berry fix", "Cartridge clock"};
     static sfield_t deco[DECOR_SLOTS];
     if (!deco[0].f.name) sav3e_decor_table(deco);
     int sel = 0, k;
-    while ((k = choose("Misc", items, 9, SCR_MISCMENU, &sel)) >= 0) {
+    while ((k = choose("Misc", items, 10, SCR_MISCMENU, &sel)) >= 0) {
         if (k == 0) list_screen("Misc", sav3e_misc, sav3e_misc_count, SCR_MISC, 0);
         if (k == 1) list_screen("Records", sav3e_records, sav3e_records_count, SCR_MISC, 0);
         if (k == 2) list_screen("Trainer Hill etc.", sav3e_hill, sav3e_hill_count, SCR_MISC, 0);
@@ -790,6 +891,7 @@ static void misc_screen(void) {
         /* PKHeX's RTC editor's two buttons (SAV_RTC3: Reset, Berry Fix) */
         if (k == 7 && confirm("Set the clock's times to 0?")) { sav3_clock_reset(&s_save); s_dirty = 1; }
         if (k == 8 && confirm("Run days to at least 734?")) { sav3_clock_berry_fix(&s_save); s_dirty = 1; }
+        if (k == 9) clock_screen();
     }
 }
 
