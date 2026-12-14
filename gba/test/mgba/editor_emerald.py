@@ -409,6 +409,11 @@ def main(rom, mb_path, out):
     check('... the roamer, clock, swarm', status(e)['screen'] == 14)
     key(e, DOWN, 2)                              # Roamer level
     key(e, RIGHT)                                # + 1
+    key(e, DOWN, 11)                             # Clock start hour
+    key(e, RIGHT, 5)                             # + 5: the clock reset below sets it to 0 again
+    key(e, DOWN, 4)                              # Clock run hours
+    key(e, RIGHT, 3)                             # + 3: likewise
+    e.shot(os.path.join(out, '5f1-clock.png'))
     key(e, B)
     key(e, DOWN)                                 # Records
     key(e, A)
@@ -459,6 +464,14 @@ def main(rom, mb_path, out):
     key(e, RIGHT, 5)                             # + 5: its checksum set again
     e.shot(os.path.join(out, '5f6-eberry.png'))
     key(e, B)
+    key(e, DOWN)                                 # Clock: reset to 0
+    key(e, A)
+    check('the clock reset asks first', status(e)['screen'] == 5)
+    key(e, A)
+    key(e, DOWN)                                 # Clock: berry fix
+    key(e, A)
+    check('... and the berry fix', status(e)['screen'] == 5)
+    key(e, A)
     key(e, B)
     key(e, DOWN)                                 # Daycare
     key(e, A)
@@ -583,6 +596,7 @@ def main(rom, mb_path, out):
               (0xF80 + 0x31F8 + 0xA, 1), (0xF80 + 0x31F8 + 0x14, 1),          # e-Reader berry: max yield,
               (0xF80 + 0x31F8 + 0x30, 4),                                       # stage duration, checksum
               (0xCDC + 4, 2),                                                   # Tower Single Lv50 streak
+              (0x98, 5), (0xA0, 5),                                             # the clock: day, h, m, s
               (BOX0, 80), (BOX0 + 5 * 80, 80), (BOX0 + 6 * 80, 80)]             # box 1: slots 1, 6, 7
     s0, s1, s5, s6 = (data1[BOX0 + k * 80:BOX0 + (k + 1) * 80] for k in (0, 1, 5, 6))
     check('Box: slot 6 is a clone of slot 2 (byte for byte)', s5 == s1 and any(s5))
@@ -605,6 +619,9 @@ def main(rom, mb_path, out):
           eb1[0xA] == (eb0[0xA] + 3) & 0xFF and eb1[0x14] == (eb0[0x14] + 5) & 0xFF)
     check('e-Reader berry: the checksum is the sum of the other bytes (%s)' % eb1[0x30:].hex(),
           struct.unpack('<I', eb1[0x30:0x34])[0] == sum(eb1[:0x30]))
+    rtc0, rtc1 = (struct.unpack('<HBBB', d[0x98:0x9D]) + struct.unpack('<HBBB', d[0xA0:0xA5]) for d in (data0, data1))
+    check('Clock: reset, then the berry fix: start 0d 0:0:0, running 734d 0:0:0 (%s -> %s)' % (rtc0, rtc1),
+          rtc1 == (0, 0, 0, 0, 734, 0, 0, 0))
     check('Paintings: painting 1 caption + 1', data1[0xF80 + 0x2F9A] == (data0[0xF80 + 0x2F9A] + 1) & 0xFF)
     w0, w1 = (struct.unpack('<H', d[0xF80 + 0x2BE0:0xF80 + 0x2BE2])[0] for d in (data0, data1))
     check('Mailbox: party mail 1, word 1 + 1 (%#x -> %#x)' % (w0, w1), w1 == (w0 + 1) & 0xFFFF)
@@ -678,6 +695,8 @@ def main(rom, mb_path, out):
             a, b = pk['after'], pk['before']
             lead = a['party'][0]
             check('PKHeX: every checksum good', a['checksums_ok'])
+            check('PKHeX: the clock as reset and berry-fixed (%s -> %s)' % (b['emerald']['clock'], a['emerald']['clock']),
+                  a['emerald']['clock'] == [0, 0, 0, 0, 734, 0, 0, 0])
             check('PKHeX: the lead as edited (nickname %r, level %d, item %d, moves %s, IVs %s, EVs %s)' % (
                 lead['nickname'], lead['level'], lead['item'], lead['moves'], lead['ivs'], lead['evs']),
                 lead['nickname'] == 'AD' and lead['level'] == p1['level'] and lead['item'] == 13 and

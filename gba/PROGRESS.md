@@ -29,9 +29,14 @@ berry fix.
   Four mutations each fail a check: resetting seven fields, always setting
   734, using the hours field for the days, and the table shifted by one.
   `make -C gba test` all pass; `make -C gba` builds editor.mb (61620 bytes).
-- **Not verified:** the two items by key presses in mGBA (`mgba-oracle`). It
-  needs an Emerald ROM, and this session has none. The Misc menu's earlier
-  items keep their places, so `editor_emerald.py`'s steps are unchanged.
+- **Checked in mGBA** (`make -C gba mgba-oracle ROM=<Emerald> GBAGATE=<gbagate>`,
+  the owner's Emerald, sha1 f3ae0881): all 113 checks pass. The test now raises
+  the clock's start hour by 5 and its running hours by 3 by key presses, then
+  picks both new items (each asks first). The flash holds a start time of
+  0d 0:0:0 and a running time of 734d 0:0:0, with every other byte as it was.
+  PKHeX reads the same, and Emerald continues from that save. Mutation: if
+  the test answers "no" to the reset, the two clock checks fail and show the
+  5 and 3 left in the save.
 - **Not done:** setting the cartridge's own clock (RTCread's job). The editor
   runs with the cartridge in the slot, so it could drive the Seiko S-3511
   through the GPIO port (0x080000C4..C9). That would write hardware, and the
