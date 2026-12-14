@@ -67,6 +67,16 @@ void sav3_set_var(g3_save_t *s, int n, uint16_t v);
  * RTC3), and the daycare's experience counts and egg seed. */
 extern const sfield_t sav3e_misc[];
 extern const int sav3e_misc_count;
+/* The clock's two buttons in PKHeX's RTC editor (SAV_RTC3): Reset sets the
+ * start and running time to 0 (each Day, Hour, Minute, Second; RTC3's other
+ * bytes are left), as after a new cartridge battery, before the cartridge's
+ * own clock is set to the date (RTCread, FlashGBX); Berry fix makes the
+ * running days at least 2 * 366 + 2, which ends Ruby and Sapphire's berry
+ * glitch. sav3_clock_field(k) is the k-th of the eight clock fields. */
+#define SAV3_BERRY_FIX_DAYS (2 * 366 + 2)
+const sfield_t *sav3_clock_field(int k);
+void sav3_clock_reset(g3_save_t *s);
+void sav3_clock_berry_fix(g3_save_t *s);
 /* Mail (Mail3): 16 of 0x24 bytes at SaveBlock1 + 0x2BE0, the party's 6 then
  * the PC mailbox's 10. sav3e_mail's offsets are from a mail's start:
  * sav3_mail_base(k) gives that start in SaveBlock1. */

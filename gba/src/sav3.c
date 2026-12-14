@@ -101,6 +101,18 @@ const sfield_t sav3e_misc[] = {
 };
 const int sav3e_misc_count = sizeof sav3e_misc / sizeof sav3e_misc[0];
 
+/* "Clock start day" is sav3e_misc[12]; the eight clock fields follow it */
+const sfield_t *sav3_clock_field(int k) { return &sav3e_misc[12 + k]; }
+
+void sav3_clock_reset(g3_save_t *s) {
+    for (int k = 0; k < 8; k++) sav3_set(s, sav3_clock_field(k), 0);
+}
+
+void sav3_clock_berry_fix(g3_save_t *s) {
+    const sfield_t *days = sav3_clock_field(4);
+    if (sav3_get(s, days) < SAV3_BERRY_FIX_DAYS) sav3_set(s, days, SAV3_BERRY_FIX_DAYS);
+}
+
 /* a mail's fields, from its own start (Mail3) */
 const sfield_t sav3e_mail[] = {
     T("Word 1", SB_LARGE, 0x00, 2, FK_HEX, 0), T("Word 2", SB_LARGE, 0x02, 2, FK_HEX, 0),

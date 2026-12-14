@@ -87,7 +87,11 @@ on .NET, and this program is C for a 16 MHz ARM7 with 256 KB of RAM.
        - and the roamer (species, level, HP, PID, IVs, status, contest
        stats, active), the clock's start and running time, the daycare's
        experience counts and egg seed, the swarm (species, map, level, moves,
-       chance, days left), and the 11 gift ribbons.
+       chance, days left), and the 11 gift ribbons;
+       - **Clock: reset to 0** and **Clock: berry fix**, the two buttons of
+       PKHeX's RTC editor. After a new cartridge battery: reset the clock
+       here, write the save, then set the cartridge's own clock to the date
+       with RTCread or FlashGBX (the editor does not set it).
      - **Daycare:** its two Pokémon, each opened in the Pokémon editor.
      - **Pokéblocks:** the case's 40 blocks: colour, the five flavours, and
        feel. START picks the column.

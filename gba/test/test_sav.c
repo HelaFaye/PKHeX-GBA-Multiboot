@@ -124,6 +124,31 @@ int main(int argc, char **argv) {
     sav3_set_var(&s, 0, 0x1234);
     sav3_set_var(&s, 200, 9);
     sav3_set_var(&s, 255, 0xFFFF);
+    /* the clock's Reset and Berry fix (PKHeX's SAV_RTC3): set every clock
+     * field and RTC3's spare bytes, reset; then the berry fix from below and
+     * from above its 734 days */
+    {
+        uint8_t *rtc = g3_sb2(&s) + 0x98;
+        CHECK("the clock fields are the eight from Clock start day to Clock run secs",
+              !strcmp(sav3_clock_field(0)->f.name, "Clock start day") && !strcmp(sav3_clock_field(7)->f.name, "Clock run secs"));
+        for (int k = 0; k < 16; k++) rtc[k] = (uint8_t)(0xA0 + k);
+        uint8_t before = rtc[-1], after = rtc[16];
+        sav3_clock_reset(&s);
+        int zero = 1;
+        for (int k = 0; k < 8; k++) zero &= sav3_get(&s, sav3_clock_field(k)) == 0;
+        CHECK("Reset: start and running day, hour, minute, second all 0", zero);
+        CHECK("... RTC3's spare bytes and the bytes around it unchanged",
+              rtc[5] == 0xA5 && rtc[6] == 0xA6 && rtc[7] == 0xA7 && rtc[13] == 0xAD && rtc[14] == 0xAE &&
+              rtc[15] == 0xAF && rtc[-1] == before && rtc[16] == after);
+        sav3_set(&s, sav3_clock_field(4), 365);
+        sav3_set(&s, sav3_clock_field(5), 7);
+        sav3_clock_berry_fix(&s);
+        CHECK("Berry fix: 365 running days become 734, the hours kept",
+              sav3_get(&s, sav3_clock_field(4)) == 734 && sav3_get(&s, sav3_clock_field(5)) == 7);
+        sav3_set(&s, sav3_clock_field(4), 1000);
+        sav3_clock_berry_fix(&s);
+        CHECK("... and 1000 stay 1000", sav3_get(&s, sav3_clock_field(4)) == 1000);
+    }
     /* the Misc fields, a Pokemon in the daycare, two Pokeblocks */
     static const struct { const char *name; uint32_t v; } misc[] = {
         {"Roamer species", 277}, {"Roamer active", 1}, {"Roamer level", 40}, {"Roamer HP", 120},

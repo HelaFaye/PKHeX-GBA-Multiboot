@@ -5,6 +5,39 @@ checked, what is not verified, and what is next. Newest first. Read
 `README.md` (what the editor is and does) and `AGENTS.md` (how to build and
 test it) with it; `BROKER.md` is the file-transfer design.
 
+## 2026-12-14: the clock's Reset and Berry fix (the owner's RTC question)
+
+The owner asked whether the port can do the first half of the usual fix after
+a new cartridge battery: reset the RTC in PKHeX, then set the cartridge's
+clock to the date with RTCread (or FlashGBX). PKHeX's Gen 3 RTC editor
+(`PKHeX.WinForms/.../SAV_RTC3.cs`) has two buttons. **Reset** sets
+`ClockInitial` and `ClockElapsed` (SaveBlock2 + 0x98 and + 0xA0, `RTC3`) to
+day, hour, minute and second 0. **Berry Fix** makes the elapsed days at least
+2 * 366 + 2. The port had the eight values as fields under Misc (since
+f2c88a6), so a reset meant setting eight fields to 0 by hand, and it had no
+berry fix.
+
+- **Done (this commit):** `sav3_clock_reset` and `sav3_clock_berry_fix` in
+  `src/sav3.c`, and two Misc items, *Clock: reset to 0* and *Clock: berry
+  fix*, each asking first. Event flag 2242, *Reset RTC Enabled* (the game's
+  own reset, B + SELECT + Left on the title screen), was already reachable in
+  the Event flags screen.
+- **Checked:** `make -C gba sav-oracle`: test_sav 45 checks, up from 40, all
+  pass. Reset sets all eight values to 0 and leaves RTC3's spare bytes and
+  the bytes around it alone. Berry fix turns 365 days into 734, keeps the
+  hours, and leaves 1000 at 1000. PKHeX still reads every value as set.
+  Four mutations each fail a check: resetting seven fields, always setting
+  734, using the hours field for the days, and the table shifted by one.
+  `make -C gba test` all pass; `make -C gba` builds editor.mb (61620 bytes).
+- **Not verified:** the two items by key presses in mGBA (`mgba-oracle`). It
+  needs an Emerald ROM, and this session has none. The Misc menu's earlier
+  items keep their places, so `editor_emerald.py`'s steps are unchanged.
+- **Not done:** setting the cartridge's own clock (RTCread's job). The editor
+  runs with the cartridge in the slot, so it could drive the Seiko S-3511
+  through the GPIO port (0x080000C4..C9). That would write hardware, and the
+  owner has not asked for it yet; it would be its own change, checked in
+  mGBA, whose RTC is emulated, and then on a cartridge.
+
 ## 2026-12-07: the full PKHeX port, under way
 
 **Branch** `gba-editor` of HelaFaye/pkhex-gba-multiboot. **Head before this update**

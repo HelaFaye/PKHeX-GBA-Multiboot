@@ -770,15 +770,16 @@ static void paintings_screen(void) {
 
 /* PKHeX's Misc editors: roamer, clock, swarm and gift ribbons; the game
  * stats; Trainer Hill, the Blender and trendy words; decorations; paintings;
- * Mystery Gift; the e-Reader berry. */
+ * Mystery Gift; the e-Reader berry; the RTC editor's Reset and Berry Fix. */
 static void misc_screen(void) {
     static const char *const items[] = {"Roamer, clock, swarm", "Records (game stats)",
                                         "Trainer Hill, Blender, words", "Decorations", "Paintings",
-                                        "Mystery Gift", "e-Reader berry"};
+                                        "Mystery Gift", "e-Reader berry", "Clock: reset to 0",
+                                        "Clock: berry fix"};
     static sfield_t deco[DECOR_SLOTS];
     if (!deco[0].f.name) sav3e_decor_table(deco);
     int sel = 0, k;
-    while ((k = choose("Misc", items, 7, SCR_MISCMENU, &sel)) >= 0) {
+    while ((k = choose("Misc", items, 9, SCR_MISCMENU, &sel)) >= 0) {
         if (k == 0) list_screen("Misc", sav3e_misc, sav3e_misc_count, SCR_MISC, 0);
         if (k == 1) list_screen("Records", sav3e_records, sav3e_records_count, SCR_MISC, 0);
         if (k == 2) list_screen("Trainer Hill etc.", sav3e_hill, sav3e_hill_count, SCR_MISC, 0);
@@ -786,6 +787,9 @@ static void misc_screen(void) {
         if (k == 4) paintings_screen();
         if (k == 5) gifts_screen();
         if (k == 6) eberry_screen();
+        /* PKHeX's RTC editor's two buttons (SAV_RTC3: Reset, Berry Fix) */
+        if (k == 7 && confirm("Set the clock's times to 0?")) { sav3_clock_reset(&s_save); s_dirty = 1; }
+        if (k == 8 && confirm("Run days to at least 734?")) { sav3_clock_berry_fix(&s_save); s_dirty = 1; }
     }
 }
 
